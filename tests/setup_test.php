@@ -29,12 +29,12 @@ foreach (preg_split('/\R/', trim((string) file_get_contents(ITSM_ROOT . '/instal
 foreach (['AssetTab.php', 'ConfigTab.php', 'Menu.php'] as $f) {
     $mine  = lf_hash(ITSM_ROOT . '/lib/pgnsuite/' . $f);
     $canon = lf_hash(SHARED . '/' . $f);
-    check("lib/pgnsuite/$f equals the canonical copy", $mine !== null && $mine === $canon);
+    shared_check("lib/pgnsuite/$f equals the canonical copy", fn () => $mine !== null && $mine === $canon);
     check("lib/pgnsuite/$f matches install/pgnsuite.sha256", ($expected[$f] ?? null) === $mine);
 }
 $mine  = lf_hash(ITSM_ROOT . '/front/pgnsuite.settings.php');
 $canon = lf_hash(SHARED . '/front/pgnsuite.settings.php');
-check('front/pgnsuite.settings.php equals the canonical copy', $mine !== null && $mine === $canon);
+shared_check('front/pgnsuite.settings.php equals the canonical copy', fn () => $mine !== null && $mine === $canon);
 
 $attr = (string) file_get_contents(ITSM_ROOT . '/.gitattributes');
 check('.gitattributes marks the shared files -text',
