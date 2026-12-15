@@ -26,7 +26,7 @@ $count = fn (string $t, array $w = []) => countElementsInTable($t, $w);
 if ($DB->request(['FROM' => 'glpi_plugin_itsmmigrator_runs', 'WHERE' => ['status' => 'running']])->current() !== null) { echo "A run is active: not running.\n"; exit(2); }
 
 // Counts of the shared tables before: the tool must leave them as it found them.
-$shared = ['glpi_knowbaseitems', 'glpi_knowbaseitemcategories', 'glpi_knowbaseitems_knowbaseitemcategories', 'glpi_entities_knowbaseitems', 'glpi_documents', 'glpi_documents_items', 'glpi_entities', 'glpi_plugin_itsmmigrator_maps', 'glpi_plugin_itsmmigrator_sources', 'glpi_plugin_itsmmigrator_runs'];
+$shared = ['glpi_knowbaseitems', 'glpi_knowbaseitems_revisions', 'glpi_knowbaseitemcategories', 'glpi_knowbaseitems_knowbaseitemcategories', 'glpi_entities_knowbaseitems', 'glpi_documents', 'glpi_documents_items', 'glpi_entities', 'glpi_plugin_itsmmigrator_maps', 'glpi_plugin_itsmmigrator_sources', 'glpi_plugin_itsmmigrator_runs'];
 $before = [];
 foreach ($shared as $t) { $before[$t] = $count($t); }
 
@@ -38,6 +38,8 @@ $wipeKb = function (int $e) use ($DB) {
     $kb = [];
     foreach ($DB->request(['SELECT' => ['id'], 'FROM' => 'glpi_knowbaseitems', 'WHERE' => ['entities_id' => $e]]) as $r) { $kb[] = (int) $r['id']; }
     foreach ($kb as $id) {
+        (new KnowbaseItem())->delete(['id' => $id], true); // GLPI purge: its relations (categories, visibility, documents) go too
+        // Fallback for anything the purge left behind.
         foreach (['glpi_knowbaseitems_knowbaseitemcategories', 'glpi_entities_knowbaseitems', 'glpi_knowbaseitems_revisions', 'glpi_knowbaseitemtranslations', 'glpi_knowbaseitems_users', 'glpi_groups_knowbaseitems', 'glpi_knowbaseitems_profiles', 'glpi_knowbaseitems_comments'] as $tb) {
             if ($DB->tableExists($tb)) { $DB->delete($tb, ['knowbaseitems_id' => $id]); }
         }
@@ -50,6 +52,7 @@ $wipeKb = function (int $e) use ($DB) {
     }
     // Deepest first: a category with children cannot go before them.
     foreach ($DB->request(['SELECT' => ['id'], 'FROM' => 'glpi_knowbaseitemcategories', 'WHERE' => ['entities_id' => $e], 'ORDER' => 'level DESC']) as $c) {
+        (new KnowbaseItemCategory())->delete(['id' => (int) $c['id']], true);
         $DB->delete('glpi_knowbaseitemcategories', ['id' => (int) $c['id']]);
     }
 };
@@ -57,7 +60,7 @@ $purge = function (array $j) use ($DB, $wipeKb) {
     $e = (int) ($j['entity'] ?? 0); $sid = (int) ($j['source'] ?? 0);
     if ($e > 0) { $wipeKb($e); }
     if ($sid > 0) { $DB->delete('glpi_plugin_itsmmigrator_maps', ['sources_id' => $sid]); $DB->delete('glpi_plugin_itsmmigrator_runs', ['sources_id' => $sid]); $DB->delete('glpi_plugin_itsmmigrator_sources', ['id' => $sid]); }
-    if ($e > 0) { $DB->delete('glpi_entities', ['id' => $e]); }
+    if ($e > 0) { (new Entity())->delete(['id' => $e], true); $DB->delete('glpi_entities', ['id' => $e]); }
 };
 if (is_file($journalFile)) { $old = json_decode((string) file_get_contents($journalFile), true); if (is_array($old)) { $purge($old); echo "cleaned up a crashed earlier run by its journal\n"; } @unlink($journalFile); }
 
