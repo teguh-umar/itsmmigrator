@@ -7,7 +7,7 @@
  * @license GPL-3.0-or-later
  */
 
-define('PLUGIN_ITSMMIGRATOR_VERSION', '0.1.0-rc36');
+define('PLUGIN_ITSMMIGRATOR_VERSION', '0.1.0-rc37');
 define('PLUGIN_ITSMMIGRATOR_MIN_GLPI', '11.0.0');
 define('PLUGIN_ITSMMIGRATOR_MAX_GLPI', '11.0.99');
 
@@ -52,16 +52,15 @@ function plugin_init_itsmmigrator()
     // It neither encrypts nor masks: Source encrypts, the form never renders the value.
     $PLUGIN_HOOKS['secured_fields']['itsmmigrator'] = ['glpi_plugin_itsmmigrator_sources.api_key'];
 
-    // Shared suite classes (hub §5): the first plugin that loads supplies each class.
-    if (!class_exists(\GlpiPlugin\Pgnsuite\Menu::class, false)) {
-        require_once __DIR__ . '/lib/pgnsuite/Menu.php';
-    }
+    // Shared suite classes (hub §5): from suite r8 the shared loader picks the newest copy among the
+    // ACTIVE suite plugins, whichever GLPI loads first, and falls back to this plugin's own copy on any
+    // problem (suite docs/pgnsuite-r8-loader-design.md).
+    require_once __DIR__ . '/lib/pgnsuite/load.php';
+    \GlpiPlugin\Pgnsuite\load('Menu', __DIR__);
     \GlpiPlugin\Pgnsuite\Menu::register('itsmmigrator');
     $PLUGIN_HOOKS[\GlpiPlugin\Pgnsuite\Menu::HOOK]['itsmmigrator'] = 'GlpiPlugin\Itsmmigrator\Menu::entry';
 
-    if (!class_exists(\GlpiPlugin\Pgnsuite\ConfigTab::class, false)) {
-        require_once __DIR__ . '/lib/pgnsuite/ConfigTab.php';
-    }
+    \GlpiPlugin\Pgnsuite\load('ConfigTab', __DIR__);
     \GlpiPlugin\Pgnsuite\ConfigTab::register();
     // The wrench in Setup > Plugins opens the shared settings page on this plugin's section.
     $PLUGIN_HOOKS['config_page']['itsmmigrator'] = 'front/pgnsuite.settings.php?section=itsmmigrator';

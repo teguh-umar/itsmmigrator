@@ -1,4 +1,12 @@
 # Changelog
+## 0.1.0-rc37
+
+- **Freshservice URLs are checked against GLPI's server-side URL allowlist** (`GLPI_SERVERSIDE_URL_ALLOWLIST`, `Toolbox::isUrlSafe()`) before any request: the API base URL and every pre-signed attachment link. The check uses scheme, host and path only (port, credentials and query are left out, as GLPI's default list accepts none of them). A refused URL fails with reason `config` and opens no file. Redirects stay off. On GLPI 12, which drops `isUrlSafe()`, requests go ahead as before. If the default list refuses your Freshservice domain or the attachment storage host, add them to `GLPI_SERVERSIDE_URL_ALLOWLIST` in `config/local_define.php`.
+- **Shared suite files r9**: settings page (`ConfigTab` r9: manifest fetch through GLPI's URL allowlist, login check on the settings page, sub-nav without versions), `Menu` r3, `AssetTab` r3 and the r8 loader `load.php` (the newest copy among the active suite plugins wins). `install/pgnsuite.sha256` repinned.
+- CI: the suite CI template (2026-12-15) with the parime security checks is on GitHub `main`; this build passes them with 0 findings.
+- The zip no longer carries `.github/`, `.gitleaksignore` or `.claude/` (`export-ignore`); rc36 shipped a stray `.claude/scheduled_tasks.lock`.
+- No change to the importer, the commands or the data.
+
 ## 0.1.0-rc36
 
 - **Plugin author shown in GLPI is now Teguh DHAMAR** (it was set in `setup.php` after rc35; this build is the first zip that carries it).

@@ -148,6 +148,37 @@ final class FreshserviceClient
         return 60.0;
     }
 
+    /**
+     * GLPI's server-side URL allowlist (GLPI_SERVERSIDE_URL_ALLOWLIST, Toolbox::isUrlSafe()), checked on the scheme,
+     * host and path only (see allowlistCopy()): GLPI's default list accepts no port, credentials or query, and the
+     * pre-signed attachment links carry a query. GLPI 12 drops isUrlSafe(); there the request goes ahead as before.
+     * Redirects are never followed (CURLOPT_FOLLOWLOCATION false), so this one check covers the request.
+     */
+    public static function isUrlAllowed(string $url): bool
+    {
+        if (!method_exists(\Toolbox::class, 'isUrlSafe')) {
+            return true;
+        }
+        $copy = self::allowlistCopy($url);
+
+        return $copy !== null && \Toolbox::isUrlSafe($copy);
+    }
+
+    /** PURE. "scheme://host/path" of $url without port, credentials, query or fragment; null if not http(s) or no host. */
+    public static function allowlistCopy(string $url): ?string
+    {
+        $parts = parse_url($url);
+        if (!is_array($parts) || !isset($parts['scheme'], $parts['host'])) {
+            return null;
+        }
+        $scheme = strtolower($parts['scheme']);
+        if ($scheme !== 'http' && $scheme !== 'https') {
+            return null;
+        }
+
+        return $scheme . '://' . $parts['host'] . ($parts['path'] ?? '');
+    }
+
     private static function describe(int $status): string
     {
         return match (true) {
@@ -169,10 +200,16 @@ final class FreshserviceClient
     /** @return array{status:int,headers:array<string,string>,body:string} */
     private function curlTransport(string $url, array $headers, ?string $sink): array
     {
+        // Checked before anything is opened: the API base URL and every attachment link (pre-signed URLs that come
+        // from Freshservice's answers) must pass GLPI's server-side URL allowlist.
+        if (!self::isUrlAllowed($url)) {
+            throw new ClientException('URL refused by GLPI_SERVERSIDE_URL_ALLOWLIST', 0, 'config');
+        }
         $respHeaders = [];
         $fh = $sink !== null ? fopen($sink, 'wb') : null;
-        $ch = curl_init($url);
+        $ch = curl_init();
         curl_setopt_array($ch, [
+            CURLOPT_URL            => $url,
             CURLOPT_HTTPGET        => true,
             CURLOPT_HTTPHEADER     => $headers,
             CURLOPT_SSL_VERIFYPEER => true,

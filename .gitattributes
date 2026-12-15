@@ -9,3 +9,8 @@ AGENTS.md export-ignore
 CHARTER.md export-ignore -text
 CITATION.cff export-ignore
 SECURITY.md export-ignore -text
+
+# CI and local tool files: in the repository (CI on GitHub), never in the plugin zip (2026-12-15).
+.github/ export-ignore
+.gitleaksignore export-ignore
+.claude/ export-ignore

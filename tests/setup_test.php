@@ -26,7 +26,7 @@ foreach (preg_split('/\R/', trim((string) file_get_contents(ITSM_ROOT . '/instal
         $expected[$m[2]] = $m[1];
     }
 }
-foreach (['AssetTab.php', 'ConfigTab.php', 'Menu.php'] as $f) {
+foreach (['AssetTab.php', 'ConfigTab.php', 'Menu.php', 'load.php'] as $f) {
     $mine  = lf_hash(ITSM_ROOT . '/lib/pgnsuite/' . $f);
     $canon = lf_hash(SHARED . '/' . $f);
     shared_check("lib/pgnsuite/$f equals the canonical copy", fn () => $mine !== null && $mine === $canon);
@@ -35,6 +35,17 @@ foreach (['AssetTab.php', 'ConfigTab.php', 'Menu.php'] as $f) {
 $mine  = lf_hash(ITSM_ROOT . '/front/pgnsuite.settings.php');
 $canon = lf_hash(SHARED . '/front/pgnsuite.settings.php');
 shared_check('front/pgnsuite.settings.php equals the canonical copy', fn () => $mine !== null && $mine === $canon);
+
+// r8 loader: setup.php loads Menu and ConfigTab through load.php, never with its own require of a class file.
+check('setup.php requires lib/pgnsuite/load.php', str_contains($setup, "require_once __DIR__ . '/lib/pgnsuite/load.php'"));
+check('Menu and ConfigTab come through the loader',
+    str_contains($setup, "\\GlpiPlugin\\Pgnsuite\\load('Menu', __DIR__)") && str_contains($setup, "\\GlpiPlugin\\Pgnsuite\\load('ConfigTab', __DIR__)"));
+check('setup.php has no direct require of Menu.php or ConfigTab.php',
+    !str_contains($setup, "lib/pgnsuite/Menu.php") && !str_contains($setup, "lib/pgnsuite/ConfigTab.php"));
+check('the manifest pins the r9 set (ConfigTab C57CBDD5, Menu r3, AssetTab r3, load.php r1)',
+    str_starts_with($expected['ConfigTab.php'] ?? '', 'c57cbdd5') && str_starts_with($expected['Menu.php'] ?? '', '23ccf1da')
+    && str_starts_with($expected['AssetTab.php'] ?? '', 'cb2c677e') && str_starts_with($expected['load.php'] ?? '', 'c8321e0a'));
+check('front/pgnsuite.settings.php is the r9 page', lf_hash(ITSM_ROOT . '/front/pgnsuite.settings.php') === 'a42e585051aa027bf973ec5ed8292e3cfafcaefadca22496ffa325d4b60ed2ca');
 
 $attr = (string) file_get_contents(ITSM_ROOT . '/.gitattributes');
 check('.gitattributes marks the shared files -text',
@@ -49,12 +60,12 @@ $run = file_get_contents(ITSM_ROOT . '/src/Console/RunCommand.php');
 check('RunCommand has no API key option', !preg_match("/addOption\\('(api-key|api_key|key|token)'/", $run));
 
 // The docs name the commands GLPI actually loads, never the spec's bare names, and never an API key option.
-foreach (['README.md', 'docs/runbook-v0.1.0-rc36.md'] as $doc) {
+foreach (['README.md', 'docs/runbook-v0.1.0-rc37.md'] as $doc) {
     $d = (string) file_get_contents(ITSM_ROOT . '/' . $doc);
     check("$doc uses plugins:itsmmigrator:* command names", str_contains($d, 'plugins:itsmmigrator:run') && str_contains($d, 'plugins:itsmmigrator:verify'));
     check("$doc never shows a bare itsmmigrator:<command>", preg_match('/(?<!plugins:)\bitsmmigrator:(run|verify|purge)\b/', $d) === 0);
 }
-$rb = (string) file_get_contents(ITSM_ROOT . '/docs/runbook-v0.1.0-rc36.md');
+$rb = (string) file_get_contents(ITSM_ROOT . '/docs/runbook-v0.1.0-rc37.md');
 check('runbook version matches setup.php', preg_match("/'PLUGIN_ITSMMIGRATOR_VERSION', '([^']+)'/", $setup, $m) === 1 && str_contains($rb, $m[1]));
 check('runbook says the key is never typed on a command line', str_contains($rb, 'Never put the Freshservice API key'));
 $ver = (string) file_get_contents(ITSM_ROOT . '/src/Verifier.php');
