@@ -13,6 +13,8 @@ global $DB;
 $_SESSION['glpiID'] = 2; $_SESSION['glpi_use_mode'] = 0; $_SESSION['glpiname'] = 'glpi'; $_SESSION['glpiis_ids_visible'] = 0;
 $prof = new Profile(); $prof->getFromDB(4); $_SESSION['glpiactiveprofile'] = $prof->fields + ['id' => 4];
 $_SESSION['glpiactiveentities'] = [0]; $_SESSION['glpiactive_entity'] = 0;
+// Entity::post_addItem reads the string form too (a warning in php-errors.log without it, found on staging 2026-12-15).
+$_SESSION['glpiactiveentities_string'] = "'0'";
 
 use GlpiPlugin\Itsmmigrator\Adapter\AdapterFactory;
 use GlpiPlugin\Itsmmigrator\Adapter\Freshservice\FreshserviceAdapter;
@@ -67,7 +69,7 @@ if (is_file($journalFile)) { $old = json_decode((string) file_get_contents($jour
 $tag = 'itsmtest' . substr(md5((string) microtime(true)), 0, 6);
 $entity = (int) (new Entity())->add(['name' => "$tag-target", 'entities_id' => 0]);
 $journal['entity'] = $entity; $save();
-$_SESSION['glpiactiveentities'] = [0, $entity];
+$_SESSION['glpiactiveentities'] = [0, $entity]; $_SESSION['glpiactiveentities_string'] = "'0','$entity'";
 $now = date('Y-m-d H:i:s');
 $DB->insert('glpi_plugin_itsmmigrator_sources', ['name' => "$tag-src", 'adapter' => 'freshservice', 'base_url' => 'https://fs.example.test', 'api_key' => (new GLPIKey())->encrypt('k'),
     'entities_id' => $entity, 'schedule' => 'manual', 'is_active' => 1, 'date_creation' => $now, 'date_mod' => $now]);
