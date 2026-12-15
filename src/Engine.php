@@ -5,11 +5,14 @@ namespace GlpiPlugin\Itsmmigrator;
 use GlpiPlugin\Itsmmigrator\Adapter\Dto\ExternalCategory;
 use GlpiPlugin\Itsmmigrator\Adapter\Dto\ExternalGroup;
 use GlpiPlugin\Itsmmigrator\Adapter\Dto\ExternalItem;
+use GlpiPlugin\Itsmmigrator\Adapter\Dto\ExternalKbArticle;
+use GlpiPlugin\Itsmmigrator\Adapter\Dto\ExternalKbCategory;
 use GlpiPlugin\Itsmmigrator\Adapter\Dto\ExternalTicket;
 use GlpiPlugin\Itsmmigrator\Adapter\Dto\ExternalUser;
 use GlpiPlugin\Itsmmigrator\Adapter\SourceAdapterInterface;
 use GlpiPlugin\Itsmmigrator\Writer\CategoryWriter;
 use GlpiPlugin\Itsmmigrator\Writer\GroupWriter;
+use GlpiPlugin\Itsmmigrator\Writer\KbWriter;
 use GlpiPlugin\Itsmmigrator\Writer\TicketWriter;
 use GlpiPlugin\Itsmmigrator\Writer\UserWriter;
 
@@ -21,7 +24,7 @@ use GlpiPlugin\Itsmmigrator\Writer\UserWriter;
  * The CLI loops `step()` with an unlimited batch (one page per step); the web asks for one small batch
  * per request and keeps the position in the PHP session, so no request outlives the browser limit.
  *
- * Modules built so far: users, groups, categories, tickets. The others (kb, assets, problems, changes)
+ * Modules built so far: users, groups, categories, kb, tickets. The others (assets, problems, changes)
  * are named in MODULES so the CLI and the UI already know them, and are reported as "not built yet".
  */
 final class Engine
@@ -29,7 +32,7 @@ final class Engine
     /** All modules in the order they must run (users before groups: groups need the user map). */
     public const MODULES = ['users', 'groups', 'categories', 'kb', 'assets', 'tickets', 'problems', 'changes'];
 
-    public const IMPLEMENTED = ['users', 'groups', 'categories', 'tickets'];
+    public const IMPLEMENTED = ['users', 'groups', 'categories', 'kb', 'tickets'];
 
     /** Items per web request. A ticket costs several source requests and many GLPI writes. */
     public const WEB_BATCH_TICKETS = 10;
@@ -44,6 +47,7 @@ final class Engine
     private GroupWriter $groups;
     private CategoryWriter $categories;
     private TicketWriter $tickets;
+    private KbWriter $kb;
 
     public function __construct(
         private readonly SourceAdapterInterface $adapter,
@@ -51,11 +55,13 @@ final class Engine
         ?GroupWriter $groups = null,
         ?CategoryWriter $categories = null,
         ?TicketWriter $tickets = null,
+        ?KbWriter $kb = null,
     ) {
         $this->users      = $users ?? new UserWriter();
         $this->groups     = $groups ?? new GroupWriter();
         $this->categories = $categories ?? new CategoryWriter();
         $this->tickets    = $tickets ?? new TicketWriter();
+        $this->kb         = $kb ?? new KbWriter();
     }
 
     /**
@@ -251,6 +257,8 @@ final class Engine
             $item instanceof ExternalUser     => $this->users->process($item, $ctx),
             $item instanceof ExternalGroup    => $this->groups->process($item, $ctx),
             $item instanceof ExternalCategory => $this->categories->process($item, $ctx),
+            $item instanceof ExternalKbCategory => $this->kb->processCategory($item, $ctx),
+            $item instanceof ExternalKbArticle  => $this->kb->processArticle($item, $this->adapter, $ctx),
             $item instanceof ExternalTicket   => $this->tickets->process($item, $this->adapter, $ctx),
             default => throw new \LogicException('Adapter returned ' . $item::class . ' for module ' . $module),
         };

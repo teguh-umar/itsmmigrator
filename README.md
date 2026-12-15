@@ -5,7 +5,7 @@ A GLPI 11 plugin that brings data from an external ITSM tool into GLPI, with GLP
 - **Freshservice (API v2):** a one-time import of the history, before Freshservice is taken down.
 - **ManageEngine ServiceDesk Plus on-premises (REST API v3):** an initial import plus a weekly delta sync. *Not built yet (M4).*
 
-Status: release candidate `0.1.0-rc37`. See `CHANGELOG.md` for what each build contains and for the open items.
+Status: release candidate `0.1.0-rc38`. See `CHANGELOG.md` for what each build contains and for the open items.
 
 ## What it guarantees
 
@@ -21,6 +21,7 @@ Status: release candidate `0.1.0-rc37`. See `CHANGELOG.md` for what each build c
 | An early-phase scope | **Import only chosen ticket categories**: one path per line in the source form (`Hardware`, `Hardware > Laptop`; a path includes everything below it), or `--category="Hardware > Laptop"` (repeatable) on the CLI. Tickets of other categories are left out and get no map row, so widening the list later imports them; the category tree is created only for the chosen branches and their parents; a filtered run never moves the watermark. |
 | Reading past the 30,000 ticket cap | Freshservice serves at most 30,000 tickets per list query. The adapter reads in **windows**: when the last servable page is full, the next window starts at the update time of the last ticket seen. Nothing is lost; the ticket(s) of the second where a window starts are read twice and the second read is a no-op. The watermark moves only after **all** windows are done. If more than 30,000 tickets share one second the reader moves one second on and says so (those tickets cannot be read). |
 | Import in phases | Source option **Import tickets updated since** (`import_since`, a date; also in the source form) is the floor of a phase. Phase 1: set it to the newest period and run. A later, wider phase: lower the date and run with **Read everything** (`--full`): tickets already imported are skipped. A plain run after a phase is a delta from the watermark and never goes below the floor. |
+| Knowledge base | Module `kb` (Freshservice solutions). Each folder becomes a GLPI KB category `Category > Folder`, matched by its full name among the KB categories the target entity can see, created in the target entity otherwise. Each **published** article becomes a KB article in the target entity, `is_recursive = 0`, visible in that entity only, with its author and dates; drafts only with `--include-drafts`. Articles of folders shown to end users become FAQ items. Attached files and inline pictures are copied into GLPI Documents and the pictures' links are pointed at them, so the articles still show them once Freshservice is gone; a picture that cannot be fetched keeps its source link and is counted (`pictures_kept_at_source`). An article with the same name in the same KB category is adopted, not created again. |
 | Re-runnable | Resume (`in_progress`), `--retry-failed`, `--recreate-missing`. A second run with no source change changes nothing. |
 | Tables survive uninstall | Dropping the maps would make a reinstall import everything again. Only `plugins:itsmmigrator:purge --confirm` drops them. |
 
@@ -54,8 +55,14 @@ GLPI 11 only loads plugin commands named `plugins:<key>:<name>`, so these are **
 | `plugins:itsmmigrator:run` | Import or sync one source. **`--username=<glpi login>` is required** (the CLI has no session of its own; the user's profile decides which entities can be written to). |
 | `plugins:itsmmigrator:verify` | Read-only consistency check. Exit code 0 = clean, 1 = something found. The gate before production. |
 | `plugins:itsmmigrator:purge` | Drop the plugin tables, or one source's map rows (`--source=<id>`). Does nothing without `--confirm`. Migrated GLPI data is never deleted. |
+| `plugins:itsmmigrator:import-catalog` | The source's service catalog becomes GLPI Forms: its categories become a Form category tree, each catalog item becomes one Form with its custom fields as questions. Every Form is created **inactive**; nothing shows in the service catalog until an administrator switches it on. Options: `--source=<id>`, `--dry-run`. |
+| `plugins:itsmmigrator:import-assets` | Create assets from a CSV exported from a GLPI asset list. Options: `--file=<csv>` (keep it out of the repository), `--entity=<id>`, `--itemtype` (`NetworkEquipment` by default; also `Computer`, `Printer`, `Phone`, `Peripheral`, `Monitor`, or the system name of an Asset definition), `--dry-run`. |
+| `plugins:itsmmigrator:link-assets` | Link imported monitoring (NMS) tickets to the GLPI asset named in them. When no asset is found, the ticket gets a private note instead; a later link replaces that note, never adds a second one. Options: `--source=<id>`, `--dry-run`. |
+| `plugins:itsmmigrator:clean-bounces` | Shorten mail-bounce notices in imported tickets and notes; nothing is deleted. Options: `--entity=<id>`, `--backup=<json>` (receives the original bodies; required unless `--dry-run`; keep it out of the repository), `--dry-run`. New imports already clean bounces on the way in. |
 
-`run` options: `--source`, `--modules` (users, groups, categories, tickets), `--since`, `--full`, `--dry-run`, `--limit`, `--retry-failed`, `--recreate-missing`, `--force-unlock`, `--create-missing-users`, `--activate-created-users`, `--fallback-user`, `--assign-profiles`, `--no-ldap-lookup`.
+Every command needs `--username=<glpi login>`.
+
+`run` options: `--source`, `--modules` (users, groups, categories, kb, tickets), `--since`, `--full`, `--dry-run`, `--limit`, `--retry-failed`, `--recreate-missing`, `--force-unlock`, `--include-drafts` (knowledge base: also draft articles), `--create-missing-users`, `--activate-created-users`, `--fallback-user`, `--assign-profiles`, `--no-ldap-lookup`.
 
 ## Sources
 
@@ -81,7 +88,7 @@ The offline suites need the `mbstring` extension. The staging tools create throw
 
 ## Documentation
 
-The user manual is written by Copilot (hub §0 rule 9). The step-by-step deployment is `docs/runbook-v0.1.0-rc37.md`.
+The user manual is written by Copilot (hub §0 rule 9). The step-by-step deployment is `docs/runbook-v0.1.0-rc38.md`.
 
 ## Rights
 
@@ -104,7 +111,7 @@ They can be switched off or rescheduled in **Setup > Automatic actions**.
 
 `glpi_plugin_itsmmigrator_maps`, `glpi_plugin_itsmmigrator_runs`, `glpi_plugin_itsmmigrator_sources`.
 
-Uninstall removes these tables, with the plugin's rights, automatic actions and settings.
+**Uninstall keeps these tables.** It removes only the plugin's rights and its automatic action. The tables stay on purpose: without the map, a reinstall would import everything a second time. To drop them, run `plugins:itsmmigrator:purge --confirm` (all tables) or `--source=<id> --confirm` (one source's map rows). Migrated GLPI data (users, groups, categories, tickets, knowledge-base articles and categories, documents, Forms, assets) is never deleted by uninstall or by purge.
 
 ## Security
 

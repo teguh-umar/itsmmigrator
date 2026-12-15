@@ -1,4 +1,4 @@
-# Runbook: itsmmigrator (ITSM Migrator) 0.1.0-rc37
+# Runbook: itsmmigrator (ITSM Migrator) 0.1.0-rc38
 
 Run these steps in order. Every step says what a good result looks like. Stop at the first step that does not match and send the output back; do not skip ahead.
 
@@ -13,11 +13,11 @@ Facts used throughout:
 
 ## 0. Put the build in place
 
-Unpack `itsmmigratorv0.1.0-rc37.zip` so the folder is `<glpi>/plugins/itsmmigrator/` (the archive root is already `itsmmigrator/`), owned by the web-server user.
+Unpack `itsmmigratorv0.1.0-rc38.zip` so the folder is `<glpi>/plugins/itsmmigrator/` (the archive root is already `itsmmigrator/`), owned by the web-server user.
 
 ```bash
 cd <glpi>/plugins
-sudo unzip -o ~/itsmmigratorv0.1.0-rc37.zip
+sudo unzip -o ~/itsmmigratorv0.1.0-rc38.zip
 sudo chown -R <webuser>:<webuser> <glpi>/plugins/itsmmigrator
 ls <glpi>/plugins/itsmmigrator/setup.php
 ```
@@ -38,7 +38,7 @@ sudo -u <webuser> php bin/console plugin:list | grep -i itsmmigrator
 sudo -u <webuser> php bin/console cache:clear
 ```
 
-Good: install and activate report success; `plugin:list` shows `0.1.0-rc37` and `Enabled`. Clear the cache before opening any page of the plugin. Then log out and in again: GLPI reads profile rights and builds the menu at login, so ICT Tools > ITSM Migrator does not appear in an older session.
+Good: install and activate report success; `plugin:list` shows `0.1.0-rc38` and `Enabled`. Clear the cache before opening any page of the plugin. Then log out and in again: GLPI reads profile rights and builds the menu at login, so ICT Tools > ITSM Migrator does not appear in an older session.
 
 Check the three tables, the rights and the cron task:
 
@@ -85,6 +85,13 @@ sudo -u <webuser> php bin/console plugins:itsmmigrator:run --source=<id> --usern
 # a small ticket pilot
 sudo -u <webuser> php bin/console plugins:itsmmigrator:run --source=<id> --username=<glpi-login> --modules=tickets --limit=50
 sudo -u <webuser> php bin/console plugins:itsmmigrator:verify --source=<id>
+```
+
+**Knowledge base** (module `kb`, part of a run without `--modules`): each solution folder becomes a GLPI KB category (`Category > Folder`), each published article a KB article in the target entity, visible in that entity only. Drafts are left out unless `--include-drafts`. Folders shown to end users (visibility "all users" or "logged-in users") give FAQ articles. Files attached to an article and its inline pictures are copied into GLPI Documents and the pictures' links are pointed at them; a picture that cannot be fetched keeps its Freshservice link and is counted as `pictures_kept_at_source`, so check that counter before Freshservice is shut down.
+
+```bash
+sudo -u <webuser> php bin/console plugins:itsmmigrator:run --source=<id> --username=<glpi-login> --modules=kb --dry-run
+sudo -u <webuser> php bin/console plugins:itsmmigrator:run --source=<id> --username=<glpi-login> --modules=kb
 ```
 
 Good: counters show `created` for new items and `matched` for people and groups that already existed; `failed` is 0; `verify` ends `Verify: clean` with exit code 0. Open two or three imported tickets: title `[FS#<id>] subject`, original dates and status, requester and assignee, followups with their private flag, tasks, time, attachments.

@@ -1,4 +1,19 @@
 # Changelog
+## 0.1.0-rc38
+
+- **New module `kb`: the Freshservice knowledge base is imported into GLPI.** It runs in a plain run (after `categories`, before `tickets`) and alone with `--modules=kb`.
+  - Each solution folder becomes a GLPI KB category `Category > Folder` (a sub-folder sits under its parent folder). Each level is matched by its full name among the KB categories the target entity can see, nearest entity first; a missing level is created in the target entity, `is_recursive = 0`.
+  - Each published article becomes a GLPI KB article in the target entity, `is_recursive = 0`, in the KB category of its folder, visible in the target entity only (one entity target, not recursive). The source author (when mapped) and the creation and update dates are kept.
+  - Draft articles are left out (counted as `drafts_left_out`) unless the run has `--include-drafts` (CLI) or "Knowledge base: also import draft articles" (Runs page).
+  - Articles of folders shown to end users (visibility "all users" or "logged-in users") become FAQ items; the others are not FAQ.
+  - Files attached to an article and its inline pictures are copied into GLPI Documents in the target entity and linked to the article. The pictures' links are pointed at their Documents (`document.send.php?docid=…&itemtype=KnowbaseItem&items_id=…`, GLPI's own form), so the article still shows them once Freshservice is shut down. A picture or file that cannot be fetched or that GLPI refuses keeps its source link, is counted (`pictures_kept_at_source`, `files_not_copied`) and logged.
+  - No duplicates: one map row per folder (`kb_category`), article (`kb_article`) and file (`document`), written right after the GLPI item exists. An article with the same name in the same KB category of the target entity is adopted (`matched`), not created again. A second run creates nothing; an interrupted article is completed on the next run.
+  - A dry run reads and counts only.
+- README: the four commands that were missing (`import-catalog`, `import-assets`, `link-assets`, `clean-bounces`) are documented. The "Data it stores" section said that uninstall removes the tables; it keeps them, as the code always did (only `purge --confirm` drops them).
+- Runbook renamed to `docs/runbook-v0.1.0-rc38.md`, with the knowledge-base step.
+- Tests: `tests/kb_test.php` (45 checks): the folder walk and paging cursor, article mapping, drafts, FAQ, inline-picture link rewriting, the wiring.
+- **Open:** the Freshservice solution fields (article `status` 2 = published, folder `visibility` 1/2 = end users, `parent_id` for sub-folders, `attachments` on an article) are written from the v2 documentation and are not yet checked against the real account. Check the dry-run counts of the first real `kb` run. Whether Freshservice's inline picture links can be downloaded without a login is also only known after the first real run: look at `pictures_kept_at_source`.
+
 ## 0.1.0-rc37
 
 - **Freshservice URLs are checked against GLPI's server-side URL allowlist** (`GLPI_SERVERSIDE_URL_ALLOWLIST`, `Toolbox::isUrlSafe()`) before any request: the API base URL and every pre-signed attachment link. The check uses scheme, host and path only (port, credentials and query are left out, as GLPI's default list accepts none of them). A refused URL fails with reason `config` and opens no file. Redirects stay off. On GLPI 12, which drops `isUrlSafe()`, requests go ahead as before. If the default list refuses your Freshservice domain or the attachment storage host, add them to `GLPI_SERVERSIDE_URL_ALLOWLIST` in `config/local_define.php`.

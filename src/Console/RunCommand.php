@@ -50,7 +50,8 @@ class RunCommand extends AbstractCommand
         $this->addOption('fallback-user', null, InputOption::VALUE_REQUIRED, 'GLPI user id used when a source user cannot be matched');
         $this->addOption('assign-profiles', null, InputOption::VALUE_REQUIRED, 'none|requester_only|all (overrides the source option)');
         $this->addOption('no-ldap-lookup', null, InputOption::VALUE_NONE, 'Skip the LDAP lookup in user matching');
-        // Planned: --full, --reconcile, --create-missing-assets, --include-drafts (kb/assets/SDP, M4+).
+        $this->addOption('include-drafts', null, InputOption::VALUE_NONE, 'Knowledge base: also import draft articles (default: published articles only)');
+        // Planned: --reconcile, --create-missing-assets (assets/SDP, M4+).
     }
 
     protected function execute(InputInterface $input, OutputInterface $output)
@@ -121,6 +122,7 @@ class RunCommand extends AbstractCommand
             'full'                   => (bool) $input->getOption('full'),
             'approvals'              => $input->getOption('approvals') ? true : null,
             'retry_attachments'      => $input->getOption('retry-skipped-attachments') ? true : null,
+            'include_drafts'         => $input->getOption('include-drafts') ? true : null,
             'retry_failed'           => (bool) $input->getOption('retry-failed'),
             'recreate_missing'       => (bool) $input->getOption('recreate-missing'),
             'force_unlock'           => (bool) $input->getOption('force-unlock'),

@@ -6,6 +6,8 @@ use GlpiPlugin\Itsmmigrator\Adapter\ClientException;
 use GlpiPlugin\Itsmmigrator\Adapter\Dto\ExternalAttachment;
 use GlpiPlugin\Itsmmigrator\Adapter\Dto\ExternalCategory;
 use GlpiPlugin\Itsmmigrator\Adapter\Dto\ExternalGroup;
+use GlpiPlugin\Itsmmigrator\Adapter\Dto\ExternalKbArticle;
+use GlpiPlugin\Itsmmigrator\Adapter\Dto\ExternalKbCategory;
 use GlpiPlugin\Itsmmigrator\Adapter\Dto\ExternalNote;
 use GlpiPlugin\Itsmmigrator\Adapter\Dto\ExternalTask;
 use GlpiPlugin\Itsmmigrator\Adapter\Dto\ExternalTicket;
@@ -97,7 +99,7 @@ final class FreshserviceAdapter implements SourceAdapterInterface
 
     public function supports(string $module): bool
     {
-        return in_array($module, ['users', 'groups', 'categories', 'tickets'], true);
+        return in_array($module, ['users', 'groups', 'categories', 'kb', 'tickets'], true);
     }
 
     public function testConnection(): array
@@ -116,9 +118,180 @@ final class FreshserviceAdapter implements SourceAdapterInterface
             'users'      => $this->usersPage($cursor),
             'groups'     => $this->groupsPage($page),
             'categories' => $this->categoriesPage($page),
+            'kb'         => $this->kbPage($cursor),
             'tickets'    => $this->ticketsPage($page, $since, $cursor),
             default      => throw new \InvalidArgumentException("Module $module is not supported by Freshservice"),
         };
+    }
+
+    // ------------------------------------------------------------ knowledge base
+
+    /**
+     * Solution article status 2 = published (1 = draft). Folder visibility 1 = all users, 2 = logged-in users: those
+     * folders are shown to end users, so their articles become GLPI FAQ items. UNVERIFIED against a real account:
+     * the codes come from the v2 documentation (CHANGELOG, open items).
+     */
+    private const ARTICLE_PUBLISHED = 2;
+    private const FOLDER_PUBLIC     = [1, 2];
+
+    /** @var list<array{id:string,path:list<string>,faq:bool,updated:?\DateTimeImmutable}>|null every folder, in source order */
+    private ?array $kbFolders = null;
+
+    /**
+     * kb = for each folder: the folder (as a KB category, on its first page), then its articles, a page at a time.
+     * The position is the cursor "kb:<folder index>:<page>", so a web run can fetch the next page in another request.
+     */
+    private function kbPage(?string $cursor): Page
+    {
+        $folders = $this->kbFolders();
+        [$fi, $page] = self::parseKbCursor($cursor);
+        if (!isset($folders[$fi])) {
+            return new Page([], false, null, $fi === 0 ? ['Knowledge base: the source has no solution folders'] : []);
+        }
+        $f     = $folders[$fi];
+        $items = [];
+        $notes = [];
+        if ($page === 1) {
+            $items[] = new ExternalKbCategory(self::SOURCE, $f['id'], $f['path'], $f['updated']);
+            if ($fi === 0) {
+                $notes[] = sprintf('Knowledge base: %d folder(s) to read', count($folders));
+            }
+        }
+        $r    = $this->client->get('/solutions/articles', ['folder_id' => $f['id'], 'per_page' => FreshserviceClient::PER_PAGE, 'page' => $page]);
+        $rows = $r['json']['articles'] ?? [];
+        foreach ($rows as $row) {
+            if (!is_array($row) || !isset($row['id'])) {
+                continue;
+            }
+            // The list may leave the body out: then the article is read on its own.
+            if (!array_key_exists('description', $row)) {
+                $row = ($this->client->get('/solutions/articles/' . rawurlencode((string) $row['id']))['json']['article'] ?? null) ?: $row;
+            }
+            $items[] = self::article($row, $f);
+        }
+        if (self::more($r, count($rows))) {
+            return new Page($items, true, 'kb:' . $fi . ':' . ($page + 1), $notes);
+        }
+        if (isset($folders[$fi + 1])) {
+            return new Page($items, true, 'kb:' . ($fi + 1) . ':1', $notes);
+        }
+        return new Page($items, false, null, $notes);
+    }
+
+    /**
+     * Pure: "kb:<folder index>:<page>" -> [index, page]; null or unreadable -> [0, 1] (start over: the map makes a re-read harmless).
+     *
+     * @return array{0:int,1:int}
+     */
+    public static function parseKbCursor(?string $cursor): array
+    {
+        if ($cursor !== null && preg_match('/^kb:(\d{1,6}):(\d{1,4})$/', $cursor, $m)) {
+            return [(int) $m[1], max(1, (int) $m[2])];
+        }
+        return [0, 1];
+    }
+
+    /** @return list<array{id:string,path:list<string>,faq:bool,updated:?\DateTimeImmutable}> */
+    private function kbFolders(): array
+    {
+        if ($this->kbFolders !== null) {
+            return $this->kbFolders;
+        }
+        $categories = $this->all('/solutions/categories', 'categories');
+        $folders    = [];
+        foreach ($categories as $c) {
+            if (!is_array($c) || !isset($c['id'])) {
+                continue;
+            }
+            $page = 1;
+            do {
+                $r    = $this->client->get('/solutions/folders', ['category_id' => $c['id'], 'per_page' => FreshserviceClient::PER_PAGE, 'page' => $page]);
+                $rows = $r['json']['folders'] ?? [];
+                foreach ($rows as $f) {
+                    if (is_array($f) && isset($f['id'])) {
+                        $folders[] = ['category' => self::text($c['name'] ?? ''), 'folder' => $f];
+                    }
+                }
+                $more = self::more($r, count($rows));
+                $page++;
+            } while ($more && $page <= self::MAX_PAGE);
+        }
+        return $this->kbFolders = self::folderPaths($folders);
+    }
+
+    /**
+     * Pure: the path of each folder. A sub-folder (`parent_id`, when the account has them) sits under its parent folder;
+     * a parent that is not in the list, or a loop, ends the walk. Folders with no name are named by their id.
+     *
+     * @param list<array{category:string,folder:array<string,mixed>}> $rows
+     * @return list<array{id:string,path:list<string>,faq:bool,updated:?\DateTimeImmutable}>
+     */
+    public static function folderPaths(array $rows): array
+    {
+        $byId = [];
+        foreach ($rows as $r) {
+            $byId[(string) $r['folder']['id']] = $r;
+        }
+        $out = [];
+        foreach ($rows as $r) {
+            $f     = $r['folder'];
+            $names = [];
+            $seen  = [];
+            $cur   = $f;
+            while (is_array($cur) && !isset($seen[(string) $cur['id']])) {
+                $seen[(string) $cur['id']] = true;
+                $name = self::text($cur['name'] ?? '');
+                array_unshift($names, $name !== '' ? $name : 'Folder ' . $cur['id']);
+                $parent = $cur['parent_id'] ?? null;
+                $cur    = ($parent !== null && $parent !== '' && isset($byId[(string) $parent])) ? $byId[(string) $parent]['folder'] : null;
+            }
+            if ($r['category'] !== '') {
+                array_unshift($names, $r['category']);
+            }
+            $out[] = [
+                'id'      => (string) $f['id'],
+                'path'    => $names,
+                'faq'     => in_array((int) ($f['visibility'] ?? 0), self::FOLDER_PUBLIC, true),
+                'updated' => self::date($f['updated_at'] ?? null),
+            ];
+        }
+        return $out;
+    }
+
+    /**
+     * Pure: one solution article.
+     *
+     * @param array<string,mixed> $a
+     * @param array{id:string,path:list<string>,faq:bool,updated:?\DateTimeImmutable} $folder
+     */
+    public static function article(array $a, array $folder): ExternalKbArticle
+    {
+        $id   = (string) $a['id'];
+        $body = (string) ($a['description'] ?? '');
+        if (trim($body) === '' && isset($a['description_text'])) {
+            $body = '<p>' . nl2br(htmlspecialchars((string) $a['description_text'], ENT_QUOTES)) . '</p>';
+        }
+        $atts = [];
+        foreach ((array) ($a['attachments'] ?? []) as $att) {
+            if (is_array($att) && isset($att['id'])) {
+                $atts[] = self::attachment($att, 'kb_article:' . $id, null);
+            }
+        }
+        $author = $a['user_id'] ?? $a['created_by'] ?? null;
+        return new ExternalKbArticle(
+            self::SOURCE,
+            $id,
+            self::text($a['title'] ?? '') ?: 'Article ' . $id,
+            $body,
+            $folder['id'],
+            $folder['path'],
+            (int) ($a['status'] ?? self::ARTICLE_PUBLISHED) === self::ARTICLE_PUBLISHED,
+            $folder['faq'],
+            is_numeric($author) ? 'agent:' . (int) $author : null,
+            self::date($a['created_at'] ?? null),
+            self::date($a['updated_at'] ?? null),
+            $atts
+        );
     }
 
     // ---------------------------------------------------------------- users
