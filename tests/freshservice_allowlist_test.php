@@ -69,10 +69,16 @@ check('URL passed through CURLOPT_URL', str_contains($src, 'CURLOPT_URL         
 $others = [];
 foreach (new RecursiveIteratorIterator(new RecursiveDirectoryIterator(ITSM_ROOT . '/src', FilesystemIterator::SKIP_DOTS)) as $f) {
     if ($f->getExtension() === 'php' && str_contains((string) file_get_contents($f->getPathname()), 'curl_init(')
-        && !str_ends_with(str_replace('\\', '/', $f->getPathname()), 'Freshservice/FreshserviceClient.php')) {
+        && !str_ends_with(str_replace('\\', '/', $f->getPathname()), 'Freshservice/FreshserviceClient.php')
+        && !str_ends_with(str_replace('\\', '/', $f->getPathname()), 'Sdp/SdpClient.php')) {
         $others[] = $f->getFilename();
     }
 }
-check('no other curl_init in src/', $others === [], implode(', ', $others));
+check('no other curl_init in src/ (only the Freshservice and SDP clients)', $others === [], implode(', ', $others));
+// The SDP client (M4) goes through the same allowlist check before curl is opened.
+$sdp = (string) file_get_contents(ITSM_ROOT . '/src/Adapter/Sdp/SdpClient.php');
+$pa = strpos($sdp, 'FreshserviceClient::isUrlAllowed($url)');
+$pc = strpos($sdp, 'curl_init(');
+check('SDP client: allowlist checked before curl_init', $pa !== false && $pc !== false && $pa < $pc);
 
 done();

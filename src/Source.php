@@ -120,9 +120,15 @@ class Source extends CommonDBTM
             }
         }
         if ($add || array_key_exists('base_url', $input)) {
-            // TLS is always verified: plain http is refused.
-            if (!preg_match('#^https://[^\s/]+#i', trim((string) ($merged['base_url'] ?? '')))) {
-                $errors[] = __('The base URL must start with https://.', 'itsmmigrator');
+            // TLS is always verified: plain http is refused, except an SDP on this machine (a local test install).
+            $url = trim((string) ($merged['base_url'] ?? ''));
+            $ok  = ($merged['adapter'] ?? '') === 'sdp'
+                ? \GlpiPlugin\Itsmmigrator\Adapter\Sdp\SdpClient::isBaseAccepted(rtrim($url, '/'))
+                : (bool) preg_match('#^https://[^\s/]+#i', $url);
+            if (!$ok) {
+                $errors[] = ($merged['adapter'] ?? '') === 'sdp'
+                    ? __('The base URL must start with https:// (http only for localhost).', 'itsmmigrator')
+                    : __('The base URL must start with https://.', 'itsmmigrator');
             }
         }
         // is_active defaults to 1 in the table, so an add without the field is active too.

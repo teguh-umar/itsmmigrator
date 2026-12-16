@@ -2,6 +2,9 @@
 
 require __DIR__ . '/bootstrap.php';
 require __DIR__ . '/fixtures/glpi_stubs.php';
+require_once ITSM_ROOT . '/src/Adapter/ClientException.php';
+require_once ITSM_ROOT . '/src/Adapter/Freshservice/FreshserviceClient.php';
+require_once ITSM_ROOT . '/src/Adapter/Sdp/SdpClient.php';
 load_src('RightDefinition', 'DateRange', 'Source');
 
 use GlpiPlugin\Itsmmigrator\Source;
@@ -15,6 +18,9 @@ check('root entity refused', Source::errors(['entities_id' => 0] + $good, []) !=
 check('missing entity refused on add', Source::errors(array_diff_key($good, ['entities_id' => 1]), []) !== []);
 check('http base_url refused (TLS is never optional)', Source::errors(['base_url' => 'http://sdp.example:8080'] + $good, []) !== []);
 check('https base_url with port accepted', Source::errors(['base_url' => 'https://sdp.example:8080'] + $good, []) === []);
+check('sdp: http on localhost accepted (local test install)', Source::errors(['adapter' => 'sdp', 'base_url' => 'http://localhost:8080'] + $good, []) === []);
+check('sdp: http on a real host refused', Source::errors(['adapter' => 'sdp', 'base_url' => 'http://sdp.example:8080'] + $good, []) !== []);
+check('freshservice: http on localhost still refused', Source::errors(['base_url' => 'http://localhost:8080'] + $good, []) !== []);
 check('bad schedule refused', Source::errors(['schedule' => 'daily'] + $good, []) !== []);
 check('bad JSON map refused', Source::errors(['status_map' => '{oops'] + $good, []) !== []);
 check('valid JSON map accepted', Source::errors(['status_map' => '{"Open":2}'] + $good, []) === []);
