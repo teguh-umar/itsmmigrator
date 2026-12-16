@@ -2,6 +2,8 @@ lib/pgnsuite/*.php -text
 front/pgnsuite.settings.php -text
 tests/ export-ignore
 tools/ export-ignore
+# README screenshots: in the repository, not in the plugin zip.
+docs/screens/ export-ignore
 
 # Suite governance files (CHARTER.md): kept in the repository, not shipped in the plugin zip.
 # LICENSE and NOTICE stay in the zip.

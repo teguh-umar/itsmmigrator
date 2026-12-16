@@ -46,6 +46,57 @@ Never upgrade it from Setup > Plugins in the browser. GLPI 11 has no cron consol
 
 A run from the browser takes the same global lock as the CLI and works in small batches (10 tickets, or 100 of the others, per request) so no request outlives the browser limit; its position lives in the server-side session, so the browser only holds the run id. Large first imports are still best run from the CLI.
 
+## Screens
+
+Screenshots of 0.1.0-rc38 on a GLPI 11.0.13 staging server, taken with synthetic demo data only (entity "Demo ITSM import", source "Freshservice (demo)"). The demo data was deleted afterwards. The images are in [docs/screens/](docs/screens/) and are not shipped in the plugin zip.
+
+Not shown: a run while it is in progress, because Start contacts the real source. Problem and Change show the same External references tab as Ticket.
+
+**1. ITSM sources.** One row per source, with the target entity that receives everything it imports. **+ Add** opens the form.
+
+![ITSM sources list](docs/screens/01-sources.png)
+
+**2. New source.** Adapter, base URL (https only), API key (stored encrypted, never shown again), an optional CA bundle for an internal CA, the target entity, the ticket range (since / until, by last update or by creation day), approvals, a ticket category filter, the schedule and the active switch.
+
+![New source form](docs/screens/02-source-new.png)
+
+**3. Saved source.** The key shows as "Stored - leave blank to keep". **Show the categories of this source** reads the source's categories to fill the filter. **Delete permanently** removes the source only, never the data it imported.
+
+![Saved source form](docs/screens/03-source.png)
+
+**4. Runs.** The lock status sits at the top. Below it are the source, the modules, a limit per module, the date range and the options. **Dry run is ticked by default.** The service catalog panel creates inactive GLPI Forms. Run history shows the runner (web or cli), whether it was a dry run, the start and end times, the status and the counters per module.
+
+![Runs page](docs/screens/04-runs.png)
+
+**5. Needs review.** These are source users that match more than one GLPI user. The candidates are shown by login and name, never by e-mail. Pick one, or No GLPI user. Only the mapping is written.
+
+![Needs review page](docs/screens/05-needs-review.png)
+
+**6. Setup > ICT Tools > ITSM Migrator.** The installed version and the latest-release check, plus a link to the sources.
+
+![ICT Tools settings section](docs/screens/06-ict-tools-settings.png)
+
+**7. Profile > ITSM Migrator.** The two rights: Sources and settings, and Runs.
+
+![Profile rights tab](docs/screens/07-profile-rights.png)
+
+**8. Imported tickets.** Each one is an ordinary GLPI ticket in the target entity. Its title carries the source number, for example `[FS#4101]`, and it keeps the source's status, priority and dates.
+
+![Imported tickets in the ticket list](docs/screens/08-imported-tickets.png)
+
+**9. External references tab.** The tab appears only on items that were imported. It lists the source, the id in the source, a link back to the source, how the item got here, its status, its last change, and whether it is sync-owned.
+
+![External references tab on a ticket](docs/screens/09-external-references.png)
+
+**10. Imported knowledge base article (module `kb`).**
+- The Freshservice folder becomes the KB category.
+- A folder shown to all users makes the article FAQ.
+- The article keeps the source's dates.
+- Inline pictures and attachments are copied as GLPI Documents.
+- The article is visible in the target entity only.
+
+![Imported knowledge base article](docs/screens/10-kb-article.png)
+
 ## Commands
 
 GLPI 11 only loads plugin commands named `plugins:<key>:<name>`, so these are **not** the `itsmmigrator:*` names of the specification.
