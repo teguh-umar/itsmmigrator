@@ -63,4 +63,68 @@ $o = json_decode((string) Source::prepare(['import_since' => '2026-01-01', 'impo
 check('range settings are kept in options next to the others', $o === ['email_aliases' => [['a', 'b']], 'import_since' => '2026-01-01', 'import_until' => '2026-01-31', 'import_date_basis' => 'created']);
 $o3 = Source::prepare(['import_until' => '', 'import_date_basis' => 'updated'], static fn ($s) => $s, ['options' => json_encode(['import_until' => '2026-01-31', 'import_date_basis' => 'created'])]);
 check('emptying the end date / choosing "updated" (the default) removes them', $o3['options'] === null);
+
+// ---- WAF case 9 (0.1.0-rc38.1): the form posts no URL and no path; the server builds them.
+$fs  = ['adapter' => 'freshservice', 'base_url' => 'https://acme.freshservice.com'];
+[$in, $e] = Source::fromForm(['adapter' => 'freshservice', 'fs_account' => ' Acme '], [], '/srv/ca', []);
+check('account -> https://<account>.freshservice.com', $e === [] && $in['base_url'] === 'https://acme.freshservice.com' && !array_key_exists('fs_account', $in));
+[$in, $e] = Source::fromForm(['adapter' => 'freshservice', 'fs_account' => 'acme.freshservice.com'], [], '/srv/ca', []);
+check('a pasted acme.freshservice.com gives the same address', $e === [] && $in['base_url'] === 'https://acme.freshservice.com');
+foreach (['https://acme.freshservice.com', 'acme.evil.example', 'ac me', 'acme/../x', str_repeat('a', 64)] as $bad) {
+    [$in, $e] = Source::fromForm(['adapter' => 'freshservice', 'fs_account' => $bad], [], '/srv/ca', []);
+    check("account refused: $bad", $e !== [] && !array_key_exists('base_url', $in));
+}
+[$in, $e] = Source::fromForm(['adapter' => 'freshservice', 'fs_account' => ''], $fs, '/srv/ca', []);
+check('empty account keeps the stored address (nothing posted back)', $e === [] && !array_key_exists('base_url', $in));
+[$in, $e] = Source::fromForm(['adapter' => 'freshservice', 'fs_account' => ''], [], '/srv/ca', []);
+check('add without an account: errors() asks for the account', Source::errors(['name' => 'n', 'entities_id' => 5] + $in, []) !== []
+    && in_array('Enter the Freshservice account (the word before .freshservice.com).', Source::errors(['name' => 'n', 'entities_id' => 5] + $in, []), true));
+check('fsAccount reads the stored account, nothing else', Source::fsAccount('https://acme.freshservice.com') === 'acme' && Source::fsAccount('https://x.example') === '');
+
+[$in, $e] = Source::fromForm(['adapter' => 'sdp', 'sdp_scheme' => 'https', 'sdp_host' => 'SDP.example.org', 'sdp_port' => '8443'], [], '/srv/ca', []);
+check('sdp host + port -> https://host:port', $e === [] && $in['base_url'] === 'https://sdp.example.org:8443' && !array_key_exists('sdp_host', $in));
+[$in, $e] = Source::fromForm(['adapter' => 'sdp', 'sdp_scheme' => 'https', 'sdp_host' => 'sdp.example.org', 'sdp_port' => ''], [], '/srv/ca', []);
+check('sdp without a port', $e === [] && $in['base_url'] === 'https://sdp.example.org');
+foreach ([['https', 'sdp.example.org/x', ''], ['https', 'sdp.example.org', '99999'], ['ftp', 'sdp.example.org', ''], ['https', 'a b', '']] as [$s, $h, $p]) {
+    [$in, $e] = Source::fromForm(['adapter' => 'sdp', 'sdp_scheme' => $s, 'sdp_host' => $h, 'sdp_port' => $p], [], '/srv/ca', []);
+    check("sdp refused: $s $h $p", $e !== [] && !array_key_exists('base_url', $in));
+}
+[$in, $e] = Source::fromForm(['adapter' => 'freshservice', 'fs_account' => 'acme', 'sdp_scheme' => 'https', 'sdp_host' => '', 'sdp_port' => ''], [], '/srv/ca', []);
+check('the SDP fields are ignored for a Freshservice source', $e === [] && $in['base_url'] === 'https://acme.freshservice.com' && !array_key_exists('sdp_scheme', $in));
+
+[$in, $e] = Source::fromForm(['ca_bundle_file' => 'corp-ca.pem'], [], '/srv/ca', ['corp-ca.pem']);
+check('CA bundle: a listed file name -> the path in the ca folder', $e === [] && $in['ca_bundle_path'] === '/srv/ca/corp-ca.pem');
+[$in, $e] = Source::fromForm(['ca_bundle_file' => ''], [], '/srv/ca', ['corp-ca.pem']);
+check('CA bundle: empty = none', $e === [] && array_key_exists('ca_bundle_path', $in) && $in['ca_bundle_path'] === null);
+[$in, $e] = Source::fromForm(['ca_bundle_file' => 'current'], ['ca_bundle_path' => '/etc/x.pem'], '/srv/ca', []);
+check('CA bundle: "current" keeps the stored path', $e === [] && !array_key_exists('ca_bundle_path', $in));
+foreach (['../../etc/passwd', 'other.pem', '/etc/ssl/a.pem'] as $bad) {
+    [$in, $e] = Source::fromForm(['ca_bundle_file' => $bad], [], '/srv/ca', ['corp-ca.pem']);
+    check("CA bundle refused: $bad", $e !== [] && !array_key_exists('ca_bundle_path', $in));
+}
+
+// The rendered fields: no input value and no option value holds a URL, a scheme or a path.
+$html = Source::addressFields(['adapter' => 'freshservice', 'base_url' => 'https://acme.freshservice.com'], '', false)
+    . Source::addressFields(['adapter' => 'sdp', 'base_url' => 'https://sdp.example.org:8443'], '', false)
+    . Source::caField('/srv/elsewhere/corp-ca.pem', '', ['corp-ca.pem', 'other.crt']);
+preg_match_all('/\svalue="([^"]*)"/', $html, $vals);
+$leaks = array_filter($vals[1], static fn (string $v): bool => stripos($v, 'http') !== false && !in_array($v, ['https', 'http'], true) || str_contains($v, '/') || str_contains($v, '\\') || str_contains($v, '://'));
+check('form HTML: no URL or path in any value (only the words https/http in the protocol select)', $leaks === [] && $vals[1] !== [], implode(', ', $leaks));
+check('form HTML: no base_url or ca_bundle_path field is posted any more', !str_contains($html, 'name="base_url"') && !str_contains($html, 'name="ca_bundle_path"'));
+check('form HTML: the stored account is shown only as a placeholder', str_contains($html, 'placeholder="acme"') && str_contains($html, 'name="fs_account" value=""'));
+check('form HTML: a stored CA file outside the list is kept as "current"', str_contains($html, '<option value="current" selected>'));
+// rc38.2: only the chosen adapter's fields show; the other fieldset is hidden AND disabled (so it is not posted).
+$fsHtml  = Source::addressFields(['adapter' => 'freshservice', 'base_url' => ''], '', true);
+$sdpHtml = Source::addressFields(['adapter' => 'sdp', 'base_url' => 'https://sdp.example.org'], '', false);
+check('freshservice: its fieldset is shown, the SDP one hidden and disabled',
+    str_contains($fsHtml, '<fieldset data-itsm-adapter="freshservice">') && str_contains($fsHtml, '<fieldset data-itsm-adapter="sdp" hidden disabled>'));
+check('sdp: its fieldset is shown, the Freshservice one hidden and disabled',
+    str_contains($sdpHtml, '<fieldset data-itsm-adapter="sdp">') && str_contains($sdpHtml, '<fieldset data-itsm-adapter="freshservice" hidden disabled>'));
+check('labels no longer repeat the adapter name', !str_contains($fsHtml, '(adapter ') && substr_count($fsHtml, '<fieldset') === 2 && substr_count($fsHtml, '</fieldset>') === 2);
+check('the switch script toggles hidden and disabled on adapter change',
+    str_contains(Source::addressScript(), "addEventListener('change'") && str_contains(Source::addressScript(), 'fs.disabled = !on') && str_contains(Source::addressScript(), 'fs.hidden = !on'));
+$form = (string) file_get_contents(ITSM_ROOT . '/src/Source.php');
+check('showForm loads the switch script', str_contains($form, 'echo Html::scriptBlock(self::addressScript());'));
+check('showForm uses the WAF-safe fields', str_contains($form, 'echo self::addressFields(') && str_contains($form, 'echo self::caField(') && !str_contains($form, 'name="base_url"'));
+check('add and update go through fromForm first', substr_count($form, 'self::fromForm($input') === 2);
 done();

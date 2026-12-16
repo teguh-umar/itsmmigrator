@@ -5,7 +5,7 @@ A GLPI 11 plugin that brings data from an external ITSM tool into GLPI, with GLP
 - **Freshservice (API v2):** a one-time import of the history, before Freshservice is taken down.
 - **ManageEngine ServiceDesk Plus on-premises (REST API v3):** an initial import plus a weekly delta sync. *Not built yet (M4).*
 
-Status: release candidate `0.1.0-rc39`. See `CHANGELOG.md` for what each build contains and for the open items.
+Status: release candidate `0.1.0-rc40`. See `CHANGELOG.md` for what each build contains and for the open items.
 
 ## What it guarantees
 
@@ -56,7 +56,7 @@ Not shown: a run while it is in progress, because Start contacts the real source
 
 ![ITSM sources list](docs/screens/01-sources.png)
 
-**2. New source.** Adapter, base URL (https only), API key (stored encrypted, never shown again), an optional CA bundle for an internal CA, the target entity, the ticket range (since / until, by last update or by creation day), approvals, a ticket category filter, the schedule and the active switch.
+**2. New source.** Adapter, base URL (https only), API key (stored encrypted, never shown again), an optional CA bundle for an internal CA (chosen from the PEM files in `files/_plugins/itsmmigrator/ca/`), the target entity, the ticket range (since / until, by last update or by creation day), approvals, a ticket category filter, the schedule and the active switch.
 
 ![New source form](docs/screens/02-source-new.png)
 
@@ -117,7 +117,7 @@ Every command needs `--username=<glpi login>`.
 
 ## Sources
 
-Add a source under ICT Tools > ITSM Migrator: name, adapter, `https://` base URL, API key (a password field, never shown again; empty on update keeps the stored one), optional CA bundle for an internal CA, **target entity**, schedule, active. Only one **active** source per adapter is supported (the map key has no source id).
+Add a source under ICT Tools > ITSM Migrator: name, adapter, the Freshservice account (the word before `.freshservice.com`; for ServiceDesk Plus a host and a port), API key (a password field, never shown again; empty on update keeps the stored one), optional CA bundle for an internal CA (chosen from the PEM files in `files/_plugins/itsmmigrator/ca/`), **target entity**, schedule, active. Only one **active** source per adapter is supported (the map key has no source id).
 
 ## Rules this plugin follows that other suite plugins may also need
 
@@ -139,7 +139,7 @@ The offline suites need the `mbstring` extension. The staging tools create throw
 
 ## Documentation
 
-The user manual is written by Copilot (hub §0 rule 9). The step-by-step deployment is `docs/runbook-v0.1.0-rc39.md`.
+The user manual is written by Copilot (hub §0 rule 9). The step-by-step deployment is `docs/runbook-v0.1.0-rc40.md`.
 
 ## Rights
 

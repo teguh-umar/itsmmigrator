@@ -19,6 +19,107 @@ class Source extends CommonDBTM
     public const ADAPTERS  = ['freshservice', 'sdp'];
     public const SCHEDULES = ['manual', 'weekly'];
 
+    /** The production WAF reads a URL or a path in a POST field as an attack (hub rule 11, WAF case 9). */
+    public const FS_SUFFIX = '.freshservice.com';
+    private const ACCOUNT_RE = '/^([a-z0-9-]{1,63})(?:\.freshservice\.com)?$/';
+    private const HOST_RE    = '/^[a-z0-9](?:[a-z0-9.-]{0,252})$/';
+    private const CA_FILE_RE = '/^[A-Za-z0-9._-]{1,100}\.(?:pem|crt)$/';
+
+    /** The account name of a stored `https://<name>.freshservice.com`, '' for anything else. */
+    public static function fsAccount(string $baseUrl): string
+    {
+        return preg_match('#^https://([a-z0-9-]{1,63})\.freshservice\.com/?$#i', trim($baseUrl), $m) === 1 ? strtolower($m[1]) : '';
+    }
+
+    /** @return array{scheme:string,host:string,port:string} the parts of a stored SDP base URL (empty strings when absent) */
+    public static function urlParts(string $baseUrl): array
+    {
+        $p = parse_url(trim($baseUrl));
+        return [
+            'scheme' => is_array($p) ? strtolower((string) ($p['scheme'] ?? '')) : '',
+            'host'   => is_array($p) ? strtolower((string) ($p['host'] ?? '')) : '',
+            'port'   => is_array($p) && isset($p['port']) ? (string) $p['port'] : '',
+        ];
+    }
+
+    /** The folder that holds CA bundles an administrator puts on the server; the form only posts a file name. */
+    public static function caDir(): string
+    {
+        return (defined('GLPI_PLUGIN_DOC_DIR') ? GLPI_PLUGIN_DOC_DIR : sys_get_temp_dir()) . '/itsmmigrator/ca';
+    }
+
+    /** @return string[] the CA bundle file names in $dir, sorted */
+    public static function caFiles(string $dir): array
+    {
+        $out = [];
+        foreach (is_dir($dir) ? (scandir($dir) ?: []) : [] as $f) {
+            if (preg_match(self::CA_FILE_RE, $f) === 1 && is_file($dir . '/' . $f)) {
+                $out[] = $f;
+            }
+        }
+        sort($out);
+        return $out;
+    }
+
+    /**
+     * Turns the form's WAF-safe fields into the stored columns. The form posts no URL and no path:
+     * - `fs_account` (a single word) -> base_url `https://<account>.freshservice.com`;
+     * - `sdp_scheme` + `sdp_host` + `sdp_port` -> base_url of an SDP source;
+     * - `ca_bundle_file` (a file name from caDir(), '' = none, 'current' = keep) -> ca_bundle_path.
+     * An empty account or host keeps the stored base URL (the stored value is never posted back).
+     * Pure apart from the file list passed in.
+     *
+     * @param array<string,mixed> $input
+     * @param array<string,mixed> $stored
+     * @param string[] $caFiles
+     * @return array{0: array<string,mixed>, 1: string[]} the input with the columns, and the errors
+     */
+    public static function fromForm(array $input, array $stored, string $caDir, array $caFiles): array
+    {
+        $errors  = [];
+        $adapter = (string) ($input['adapter'] ?? $stored['adapter'] ?? '');
+
+        if (array_key_exists('fs_account', $input)) {
+            $v = strtolower(trim((string) $input['fs_account']));
+            unset($input['fs_account']);
+            if ($v !== '' && $adapter === 'freshservice') {
+                if (preg_match(self::ACCOUNT_RE, $v, $m) === 1) {
+                    $input['base_url'] = 'https://' . $m[1] . self::FS_SUFFIX;
+                } else {
+                    $errors[] = __('The Freshservice account is the single word before .freshservice.com (letters, digits and dashes).', 'itsmmigrator');
+                }
+            }
+        }
+
+        $host = array_key_exists('sdp_host', $input) ? strtolower(trim((string) $input['sdp_host'])) : '';
+        $port = trim((string) ($input['sdp_port'] ?? ''));
+        $scheme = (string) ($input['sdp_scheme'] ?? 'https');
+        unset($input['sdp_host'], $input['sdp_port'], $input['sdp_scheme']);
+        if ($host !== '' && $adapter === 'sdp') {
+            if (preg_match(self::HOST_RE, $host) !== 1 || !in_array($scheme, ['https', 'http'], true)
+                || ($port !== '' && (!ctype_digit($port) || (int) $port < 1 || (int) $port > 65535))) {
+                $errors[] = __('ServiceDesk Plus server: a host name (letters, digits, dots, dashes) and an optional port 1-65535.', 'itsmmigrator');
+            } else {
+                $input['base_url'] = $scheme . '://' . $host . ($port !== '' ? ':' . (int) $port : '');
+            }
+        }
+
+        if (array_key_exists('ca_bundle_file', $input)) {
+            $v = trim((string) $input['ca_bundle_file']);
+            unset($input['ca_bundle_file']);
+            if ($v === '') {
+                $input['ca_bundle_path'] = null;
+            } elseif ($v !== 'current') {
+                if (preg_match(self::CA_FILE_RE, $v) === 1 && in_array($v, $caFiles, true)) {
+                    $input['ca_bundle_path'] = rtrim($caDir, '/') . '/' . $v;
+                } else {
+                    $errors[] = __('Choose a CA bundle from the list.', 'itsmmigrator');
+                }
+            }
+        }
+        return [$input, $errors];
+    }
+
     public static function getTable($classname = null)
     {
         return 'glpi_plugin_itsmmigrator_sources';
@@ -126,9 +227,11 @@ class Source extends CommonDBTM
                 ? \GlpiPlugin\Itsmmigrator\Adapter\Sdp\SdpClient::isBaseAccepted(rtrim($url, '/'))
                 : (bool) preg_match('#^https://[^\s/]+#i', $url);
             if (!$ok) {
-                $errors[] = ($merged['adapter'] ?? '') === 'sdp'
-                    ? __('The base URL must start with https:// (http only for localhost).', 'itsmmigrator')
-                    : __('The base URL must start with https://.', 'itsmmigrator');
+                $errors[] = match ((string) ($merged['adapter'] ?? '')) {
+                    'freshservice' => __('Enter the Freshservice account (the word before .freshservice.com).', 'itsmmigrator'),
+                    'sdp'          => __('The base URL must start with https:// (http only for localhost).', 'itsmmigrator'),
+                    default        => __('The base URL must start with https://.', 'itsmmigrator'),
+                };
             }
         }
         // is_active defaults to 1 in the table, so an add without the field is active too.
@@ -280,15 +383,17 @@ class Source extends CommonDBTM
 
     public function prepareInputForAdd($input)
     {
+        [$input, $formErrors] = self::fromForm($input, [], self::caDir(), self::caFiles(self::caDir()));
         $others = self::otherActiveOnAdapter((string) ($input['adapter'] ?? ''), 0);
-        return $this->refuse(self::errors($input, [], $others)) ? false : self::prepare($input, self::encrypter());
+        return $this->refuse(array_merge($formErrors, self::errors($input, [], $others))) ? false : self::prepare($input, self::encrypter());
     }
 
     public function prepareInputForUpdate($input)
     {
+        [$input, $formErrors] = self::fromForm($input, $this->fields, self::caDir(), self::caFiles(self::caDir()));
         $adapter = (string) ($input['adapter'] ?? $this->fields['adapter'] ?? '');
         $others  = self::otherActiveOnAdapter($adapter, (int) ($this->fields['id'] ?? 0));
-        return $this->refuse(self::errors($input, $this->fields, $others)) ? false : self::prepare($input, self::encrypter(), $this->fields);
+        return $this->refuse(array_merge($formErrors, self::errors($input, $this->fields, $others))) ? false : self::prepare($input, self::encrypter(), $this->fields);
     }
 
     /**
@@ -348,15 +453,14 @@ class Source extends CommonDBTM
         }
         echo '</select></div>';
 
-        echo '<div class="mb-2"><label class="form-label" for="itsmmigrator-src-url">' . __s('Base URL', 'itsmmigrator') . '</label>';
-        echo '<input type="text" class="form-control" id="itsmmigrator-src-url" name="base_url" placeholder="https://" value="' . htmlescape((string) $f['base_url']) . '"' . $dis . '></div>';
+        echo self::addressFields($f, $dis, $ID === 0);
+        echo Html::scriptBlock(self::addressScript());
 
         // The stored key is never written into the page: no value attribute, only a placeholder.
         echo '<div class="mb-2"><label class="form-label" for="itsmmigrator-src-key">' . __s('API key', 'itsmmigrator') . '</label>';
         echo '<input type="password" autocomplete="new-password" class="form-control" id="itsmmigrator-src-key" name="api_key" placeholder="' . htmlescape($has ? __('Stored - leave blank to keep', 'itsmmigrator') : __('Not set', 'itsmmigrator')) . '"' . $dis . '></div>';
 
-        echo '<div class="mb-2"><label class="form-label" for="itsmmigrator-src-ca">' . __s('CA bundle path (internal CA)', 'itsmmigrator') . '</label>';
-        echo '<input type="text" class="form-control" id="itsmmigrator-src-ca" name="ca_bundle_path" value="' . htmlescape((string) $f['ca_bundle_path']) . '"' . $dis . '></div>';
+        echo self::caField((string) ($f['ca_bundle_path'] ?? ''), $dis, self::caFiles(self::caDir()));
 
         echo '<div class="mb-2"><label class="form-label">' . __s('Target entity', 'itsmmigrator') . '</label>';
         \Entity::dropdown(['name' => 'entities_id', 'value' => (int) $f['entities_id'], 'entity' => -1, 'readonly' => !$canedit, 'rand' => 'itsmsrc']);
@@ -417,6 +521,91 @@ class Source extends CommonDBTM
         Html::closeForm();
         echo '</div></div>';
         return true;
+    }
+
+    /**
+     * The address fields. No input carries a URL or a stored value (WAF case 9): the Freshservice account is one word,
+     * the SDP server is a host and a port, and an empty field keeps what is stored (shown as text only).
+     *
+     * @param array<string,mixed> $f the source row
+     */
+    public static function addressFields(array $f, string $dis, bool $isNew): string
+    {
+        $base    = (string) ($f['base_url'] ?? '');
+        $adapter = (string) ($f['adapter'] ?? 'freshservice');
+        $account = $adapter === 'freshservice' ? self::fsAccount($base) : '';
+        $parts   = $adapter === 'sdp' ? self::urlParts($base) : ['scheme' => 'https', 'host' => '', 'port' => ''];
+        $keep    = __('Leave empty to keep the stored address.', 'itsmmigrator');
+
+        // One fieldset per adapter: only the chosen one shows. A disabled fieldset is not posted, so the hidden one never is.
+        $set = static fn (string $a): string => '<fieldset data-itsm-adapter="' . $a . '"' . ($a === $adapter ? '' : ' hidden disabled') . '>';
+        $h = $set('freshservice') . '<div class="mb-2" style="max-width:32rem"><label class="form-label" for="itsmmigrator-src-account">' . __s('Freshservice account', 'itsmmigrator') . '</label>';
+        $h .= '<div class="input-group"><input type="text" class="form-control" id="itsmmigrator-src-account" name="fs_account" value="" autocomplete="off" spellcheck="false"'
+            . ' placeholder="' . htmlescape($account !== '' ? $account : 'acme') . '"' . $dis . '><span class="input-group-text">' . htmlescape(self::FS_SUFFIX) . '</span></div>';
+        $h .= '<div class="form-text">' . htmlescape(__('Only the word before .freshservice.com; the connection always uses https.', 'itsmmigrator'));
+        if (!$isNew && $adapter === 'freshservice') {
+            $h .= ' ' . htmlescape($account !== '' ? sprintf(__('Stored: %s.', 'itsmmigrator'), $account) : __('Stored: another address.', 'itsmmigrator')) . ' ' . htmlescape($keep);
+        }
+        $h .= '</div></div></fieldset>';
+
+        $h .= $set('sdp') . '<div class="mb-2"><label class="form-label" for="itsmmigrator-src-sdphost">' . __s('ServiceDesk Plus server', 'itsmmigrator') . '</label>';
+        $h .= '<div class="row g-2" style="max-width:40rem"><div class="col-3"><select class="form-select" name="sdp_scheme" aria-label="' . __s('Protocol', 'itsmmigrator') . '"' . $dis . '>';
+        foreach (['https', 'http'] as $s) {
+            $h .= '<option value="' . $s . '"' . (($parts['scheme'] ?: 'https') === $s ? ' selected' : '') . '>' . $s . '</option>';
+        }
+        $h .= '</select></div>';
+        $h .= '<div class="col-6"><input type="text" class="form-control" id="itsmmigrator-src-sdphost" name="sdp_host" value="" autocomplete="off" spellcheck="false" placeholder="'
+            . htmlescape($parts['host'] !== '' ? $parts['host'] : __('host name', 'itsmmigrator')) . '"' . $dis . '></div>';
+        $h .= '<div class="col-3"><input type="text" inputmode="numeric" class="form-control" name="sdp_port" value="" aria-label="' . __s('Port', 'itsmmigrator') . '" placeholder="'
+            . htmlescape($parts['port'] !== '' ? $parts['port'] : __('port', 'itsmmigrator')) . '"' . $dis . '></div></div>';
+        if (!$isNew && $adapter === 'sdp') {
+            $h .= '<div class="form-text">' . htmlescape($keep) . '</div>';
+        }
+        $h .= '</div></fieldset>';
+        return $h;
+    }
+
+    /** Shows the fieldset of the chosen adapter and disables the other one (a disabled fieldset is not posted). */
+    public static function addressScript(): string
+    {
+        return <<<'JS'
+(function () {
+    const sel = document.getElementById('itsmmigrator-src-adapter');
+    if (!sel) { return; }
+    function show() {
+        document.querySelectorAll('fieldset[data-itsm-adapter]').forEach(function (fs) {
+            const on = fs.getAttribute('data-itsm-adapter') === sel.value;
+            fs.hidden = !on;
+            fs.disabled = !on;
+        });
+    }
+    sel.addEventListener('change', show);
+    show();
+})();
+JS;
+    }
+
+    /**
+     * The CA bundle: a list of the files an administrator put in caDir(), never a typed path (WAF case 9).
+     *
+     * @param string[] $files
+     */
+    public static function caField(string $stored, string $dis, array $files): string
+    {
+        $h = '<div class="mb-2" style="max-width:32rem"><label class="form-label" for="itsmmigrator-src-ca">' . __s('CA bundle (internal CA)', 'itsmmigrator') . '</label>';
+        $h .= '<select class="form-select" id="itsmmigrator-src-ca" name="ca_bundle_file"' . $dis . '>';
+        $h .= '<option value=""' . ($stored === '' ? ' selected' : '') . '>' . __s('None (the server\'s own CAs)', 'itsmmigrator') . '</option>';
+        $inList = false;
+        foreach ($files as $file) {
+            $sel = $stored !== '' && basename($stored) === $file && dirname($stored) === self::caDir();
+            $inList = $inList || $sel;
+            $h .= '<option value="' . htmlescape($file) . '"' . ($sel ? ' selected' : '') . '>' . htmlescape($file) . '</option>';
+        }
+        if ($stored !== '' && !$inList) {
+            $h .= '<option value="current" selected>' . __s('The file set earlier (kept)', 'itsmmigrator') . '</option>';
+        }
+        $h .= '</select><div class="form-text">' . __s('A PEM file placed by an administrator in the plugin\'s ca folder (files/_plugins/itsmmigrator/ca) on the GLPI server.', 'itsmmigrator') . '</div></div>';
+        return $h;
     }
 
     /** The picker's script: one POST to ajax/categories.php, then a filterable list; a click appends the path. */

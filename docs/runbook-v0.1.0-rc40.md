@@ -1,4 +1,4 @@
-# Runbook: itsmmigrator (ITSM Migrator) 0.1.0-rc39
+# Runbook: itsmmigrator (ITSM Migrator) 0.1.0-rc40
 
 Run these steps in order. Every step says what a good result looks like. Stop at the first step that does not match and send the output back; do not skip ahead.
 
@@ -13,11 +13,11 @@ Facts used throughout:
 
 ## 0. Put the build in place
 
-Unpack `itsmmigratorv0.1.0-rc39.zip` so the folder is `<glpi>/plugins/itsmmigrator/` (the archive root is already `itsmmigrator/`), owned by the web-server user.
+Unpack `itsmmigratorv0.1.0-rc40.zip` so the folder is `<glpi>/plugins/itsmmigrator/` (the archive root is already `itsmmigrator/`), owned by the web-server user.
 
 ```bash
 cd <glpi>/plugins
-sudo unzip -o ~/itsmmigratorv0.1.0-rc39.zip
+sudo unzip -o ~/itsmmigratorv0.1.0-rc40.zip
 sudo chown -R <webuser>:<webuser> <glpi>/plugins/itsmmigrator
 ls <glpi>/plugins/itsmmigrator/setup.php
 ```
@@ -38,7 +38,7 @@ sudo -u <webuser> php bin/console plugin:list | grep -i itsmmigrator
 sudo -u <webuser> php bin/console cache:clear
 ```
 
-Good: install and activate report success; `plugin:list` shows `0.1.0-rc39` and `Enabled`. Clear the cache before opening any page of the plugin. Then log out and in again: GLPI reads profile rights and builds the menu at login, so ICT Tools > ITSM Migrator does not appear in an older session.
+Good: install and activate report success; `plugin:list` shows `0.1.0-rc40` and `Enabled`. Clear the cache before opening any page of the plugin. Then log out and in again: GLPI reads profile rights and builds the menu at login, so ICT Tools > ITSM Migrator does not appear in an older session.
 
 Check the three tables, the rights and the cron task:
 
@@ -55,7 +55,7 @@ To let another profile use the plugin: Administration > Profiles > that profile 
 ## 3. Create a test entity and a source
 
 1. Create an entity for the import below the entity you want to protect (for a first try, a throw-away test entity). Its name is yours to choose; it must not be the root entity.
-2. ICT Tools > ITSM Migrator > Add. Adapter `freshservice`, base URL `https://<your-domain>`, **API key: type it into the password field**, target entity = the test entity, schedule `manual`, active. Save.
+2. ICT Tools > ITSM Migrator > Add. Adapter `freshservice`, **Freshservice account**: only the word before `.freshservice.com` (for `https://acme.freshservice.com` type `acme`; the plugin builds the https address itself, so the form never posts a URL that the WAF would block), **API key: type it into the password field**, CA bundle "None" unless an administrator put a PEM file in `files/_plugins/itsmmigrator/ca/`, target entity = the test entity, schedule `manual`, active. Save.
 3. Only one active source per adapter is accepted. A second one is refused with the name of the first.
 
 Good: the source appears in the list. The key is never shown again; leaving the field empty on a later save keeps it.

@@ -1,4 +1,11 @@
 # Changelog
+## 0.1.0-rc40
+
+rc39 (shared r10) plus the source-form fix of the hotfixes 0.1.0-rc38.1 and 0.1.0-rc38.2 (branch `hotfix-rc38`), so the fix is not lost when production moves to r10.
+- **The source form posts no URL and no path (WAF case 9).** Freshservice: the field **Freshservice account** takes only the word before `.freshservice.com`; the plugin stores `https://<account>.freshservice.com`. ServiceDesk Plus: a protocol select, a host name and a port, joined on the server (plain http still only for localhost). CA bundle: a list of the PEM/CRT files in `files/_plugins/itsmmigrator/ca/`, or None; a path stored earlier stays. A stored address is never posted back (empty keeps it, the stored value shows as a placeholder). rc38.1 passed the production WAF on Save.
+- **Only the chosen adapter's address fields show** (one fieldset per adapter, the other hidden and disabled, so it is not posted).
+- The runbook is `docs/runbook-v0.1.0-rc40.md`.
+
 ## 0.1.0-rc39
 
 - **Suite name, phase 2: shared r10 (Berkah Suite).** The shared classes are now `GlpiPlugin\Berkahsuite` in `lib/berkahsuite/` (ConfigTab r10, Menu r4, AssetTab r4, loader r2), byte-identical to the suite's `shared/berkahsuite/`; their SHA-256 pin is `install/berkahsuite.sha256` (was `install/pgnsuite.sha256`). `lib/pgnsuite/` keeps bridge classes for the old names, `lib/pgnsuite/load.php` is gone. The settings page is `front/berkahsuite.settings.php` (the wrench in Setup > Plugins opens it); `front/pgnsuite.settings.php` stays as a transition page. Menu and settings use the `berkahsuite` sector, hooks and config context; r10 still reads the old hook names and copies the settings of the `pgnsuite` context once. Stored data markers are unchanged. CHARTER.md is charter 1.2. The composer name is `berkahsuite/glpi-itsmmigrator`. CI file names and the Semgrep rule id are unchanged until the suite's CI template changes.
