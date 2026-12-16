@@ -32,6 +32,9 @@ final class GlpiLdapLookup implements LdapLookupInterface
     /** @var array<int,array{ds:mixed,cfg:\AuthLDAP,n:int}> the open connection of each directory and its search count */
     private array $conn = [];
 
+    /** @var array<int,string> why the last connection to a directory failed (no host, account or DN in it) */
+    private array $lastReason = [];
+
     public function __construct(?callable $logger = null)
     {
         $this->logger = $logger ?? static function (string $m): void {
@@ -45,7 +48,7 @@ final class GlpiLdapLookup implements LdapLookupInterface
                 continue;
             }
             if ($this->connection($serverId) === null) {
-                $this->markDown($serverId, 'not reachable or bind refused');
+                $this->markDown($serverId, 'not reachable or bind refused: ' . ($this->lastReason[$serverId] ?? 'unknown'));
                 continue;
             }
 
@@ -103,11 +106,31 @@ final class GlpiLdapLookup implements LdapLookupInterface
         if ($c === null && !$cfg->getFromDB($serverId)) {
             return null;
         }
-        $ds = self::quiet(static fn () => $cfg->connect(), $failed);
-        if (!$ds || $failed) {
+        // Core's connect() returns false when connecting, STARTTLS or the bind fails, and the connection
+        // otherwise: that result decides, not a warning raised on the way (a bad TLS option is only warned).
+        $ds = self::quiet(static fn () => $cfg->connect(), $failed, $reason);
+        if (!$ds) {
+            $this->lastReason[$serverId] = $reason ?? 'the directory is inactive or the connection failed';
             return null;
         }
         return $this->conn[$serverId] = ['ds' => $ds, 'cfg' => $cfg, 'n' => 0];
+    }
+
+    /**
+     * What went wrong, from core's warning, WITHOUT the host, port, account or base DN it contains. Pure.
+     */
+    public static function reasonOf(string $msg): string
+    {
+        $m = strtolower($msg);
+        return match (true) {
+            str_contains($m, 'start tls')                                  => 'STARTTLS failed (certificate or TLS settings)',
+            str_contains($m, 'unable to bind') && str_contains($m, 'anonym') => 'anonymous bind refused',
+            str_contains($m, 'unable to bind')                             => 'bind refused (check the bind account and its password)',
+            str_contains($m, 'unable to connect')                          => 'cannot connect (host, port or network)',
+            str_contains($m, 'tls certificate') || str_contains($m, 'tls key') => 'TLS certificate or key file not usable',
+            str_contains($m, 'ldap option')                                => 'an LDAP option was refused',
+            default                                                        => 'an error was raised by the directory call',
+        };
     }
 
     /**
@@ -167,11 +190,20 @@ final class GlpiLdapLookup implements LdapLookupInterface
      * @param callable():T $fn
      * @return T|false
      */
-    public static function quiet(callable $fn, ?bool &$failed = null): mixed
+    public static function quiet(callable $fn, ?bool &$failed = null, ?string &$reason = null): mixed
     {
         $failed = false;
-        set_error_handler(static function (int $no) use (&$failed): bool {
+        $reason = null;
+        set_error_handler(static function (int $no, string $msg) use (&$failed, &$reason): bool {
+            // PHP 8 still calls a handler for an error silenced with @. Core silences the ldap_* calls it
+            // expects to complain (options, TLS, partial results) and raises its own warning when a step
+            // really fails, so a silenced one is not a failure (0.1.0-rc41: a working directory was
+            // reported "not reachable" on a production server).
+            if ((error_reporting() & $no) === 0) {
+                return true;
+            }
             $failed = true;
+            $reason ??= self::reasonOf($msg);
             return true; // handled: not logged, not displayed
         });
         try {

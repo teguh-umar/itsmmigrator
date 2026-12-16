@@ -18,7 +18,18 @@ class AuthLDAP
     public array $fields = [];
 
     public function getFromDB($id) { $this->fields = ['basedn' => 'OU=Fake,DC=example,DC=test', 'condition' => '', 'email1_field' => 'mail']; return true; }
-    public function connect() { self::$connects++; return self::$cfg['connect'] ? new stdClass() : false; }
+    public function connect()
+    {
+        self::$connects++;
+        if (!empty(self::$cfg['silenced'])) {
+            // What core does with an option or TLS call it expects to complain: silenced with @.
+            @trigger_error('ldap_set_option(): Unable to set an option', E_USER_WARNING);
+        }
+        if (!self::$cfg['connect'] && !empty(self::$cfg['why'])) {
+            trigger_error(self::$cfg['why'], E_USER_WARNING);
+        }
+        return self::$cfg['connect'] ? new stdClass() : false;
+    }
     public function getLdapIdentifierToUse() { return 'samaccountname'; }
 
     public static function searchUserDn($ds, $options = [], ?bool &$error = null)
@@ -121,6 +132,29 @@ check('600 searches on 2 directories: reconnect every ' . L::RECONNECT_EVERY . '
 $reset(['connect' => false]); $log = []; $l = $mk();
 $l->findAndImport(['a@example.test'], ''); $l->findAndImport(['b@example.test'], '');
 check('unreachable: connected once per directory, then skipped', AuthLDAP::$connects === 2 && AuthLDAP::$searches === 0);
+
+// ---- rc41: a warning core silenced with @ is not a failure; the connection result decides
+$reset(['silenced' => true]); $log = []; $l = $mk();
+$r = $l->findAndImport(['someone@example.test'], '', true);
+check('silenced warning during connect: the directory is still used', $r === ['users_id' => 0, 'imported' => true] && AuthLDAP::$searches === 1 && $log === []);
+L::quiet(function () { @trigger_error('quiet', E_USER_WARNING); return 1; }, $f0);
+check('quiet(): a silenced warning does not set failed', $f0 === false);
+L::quiet(function () { trigger_error('loud', E_USER_WARNING); return 1; }, $f3);
+check('quiet(): a real warning still sets failed', $f3 === true);
+
+// ---- rc41: the log says why, without host, port or account
+$reset(['connect' => false, 'why' => 'Unable to bind to LDAP server `dc01.corp.example:389` with RDN `CN=svc-glpi,OU=Svc,DC=corp,DC=example`']); $log = []; $l = $mk();
+$l->findAndImport(['a@example.test'], '');
+$all = implode("\n", $log);
+check('bind refused: the log names the reason', str_contains($all, 'bind refused (check the bind account and its password)'), $all);
+check('bind refused: no host, account or DN in the log', !str_contains($all, 'dc01') && !str_contains($all, 'svc-glpi') && !str_contains($all, 'DC=corp'), $all);
+check('reasonOf: connect / STARTTLS / anonymous bind',
+    L::reasonOf('Unable to connect to LDAP server dc01:389') === 'cannot connect (host, port or network)'
+    && L::reasonOf('Unable to start TLS connection to LDAP server `dc01:389`') === 'STARTTLS failed (certificate or TLS settings)'
+    && L::reasonOf('Unable to bind to LDAP server `dc01:389` anonymously') === 'anonymous bind refused');
+$reset(['connect' => false]); $log = []; $l = $mk();
+$l->findAndImport(['a@example.test'], '');
+check('a failure without a warning still says something', str_contains(implode("\n", $log), 'inactive or the connection failed'));
 
 // ---- quiet() keeps the caller's own error handler intact
 $seen = 0;

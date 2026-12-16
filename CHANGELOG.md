@@ -1,4 +1,10 @@
 # Changelog
+## 0.1.0-rc41
+
+- **Directory lookup: a working LDAP directory was reported "not reachable or bind refused".** PHP 8 still calls an error handler for a warning silenced with `@`, and core's `AuthLDAP::connectToServer()` silences the ldap_* calls it expects to complain (options, TLS, partial results). The lookup counted those as failures and switched the directory off for the whole run, so every person not already in GLPI was skipped (seen on the first production dry run: 45 of 50 users). Now a silenced warning is ignored, and the connection is judged by core's result (`false` when connecting, STARTTLS or the bind really fails).
+- When a directory is switched off, the log says why (cannot connect / STARTTLS failed / bind refused / anonymous bind refused / TLS certificate or key file / an LDAP option), never the host, port, bind account or base DN.
+- The runbook is `docs/runbook-v0.1.0-rc41.md`.
+
 ## 0.1.0-rc40
 
 rc39 (shared r10) plus the source-form fix of the hotfixes 0.1.0-rc38.1 and 0.1.0-rc38.2 (branch `hotfix-rc38`), so the fix is not lost when production moves to r10.
