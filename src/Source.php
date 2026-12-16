@@ -49,7 +49,7 @@ class Source extends CommonDBTM
     /** Core's getHeaderParameters() composes [title, '', ...these]. */
     public static function getSectorizedDetails(): array
     {
-        return [\GlpiPlugin\Pgnsuite\Menu::SECTOR, 'itsmmigrator', 'source'];
+        return [\GlpiPlugin\Berkahsuite\Menu::SECTOR, 'itsmmigrator', 'source'];
     }
 
     public function rawSearchOptions()

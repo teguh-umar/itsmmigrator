@@ -7,7 +7,7 @@
  * @license GPL-3.0-or-later
  */
 
-define('PLUGIN_ITSMMIGRATOR_VERSION', '0.1.0-rc38');
+define('PLUGIN_ITSMMIGRATOR_VERSION', '0.1.0-rc39');
 define('PLUGIN_ITSMMIGRATOR_MIN_GLPI', '11.0.0');
 define('PLUGIN_ITSMMIGRATOR_MAX_GLPI', '11.0.99');
 
@@ -54,17 +54,18 @@ function plugin_init_itsmmigrator()
 
     // Shared suite classes (hub §5): from suite r8 the shared loader picks the newest copy among the
     // ACTIVE suite plugins, whichever GLPI loads first, and falls back to this plugin's own copy on any
-    // problem (suite docs/pgnsuite-r8-loader-design.md).
-    require_once __DIR__ . '/lib/pgnsuite/load.php';
-    \GlpiPlugin\Pgnsuite\load('Menu', __DIR__);
-    \GlpiPlugin\Pgnsuite\Menu::register('itsmmigrator');
-    $PLUGIN_HOOKS[\GlpiPlugin\Pgnsuite\Menu::HOOK]['itsmmigrator'] = 'GlpiPlugin\Itsmmigrator\Menu::entry';
+    // problem (suite docs/pgnsuite-r8-loader-design.md). From r10 the classes are GlpiPlugin\Berkahsuite in
+    // lib/berkahsuite/; lib/pgnsuite/ only holds bridges so that plugins still on the old names keep working.
+    require_once __DIR__ . '/lib/berkahsuite/load.php';
+    \GlpiPlugin\Berkahsuite\load('Menu', __DIR__);
+    \GlpiPlugin\Berkahsuite\Menu::register('itsmmigrator');
+    $PLUGIN_HOOKS[\GlpiPlugin\Berkahsuite\Menu::HOOK]['itsmmigrator'] = 'GlpiPlugin\Itsmmigrator\Menu::entry';
 
-    \GlpiPlugin\Pgnsuite\load('ConfigTab', __DIR__);
-    \GlpiPlugin\Pgnsuite\ConfigTab::register();
+    \GlpiPlugin\Berkahsuite\load('ConfigTab', __DIR__);
+    \GlpiPlugin\Berkahsuite\ConfigTab::register();
     // The wrench in Setup > Plugins opens the shared settings page on this plugin's section.
-    $PLUGIN_HOOKS['config_page']['itsmmigrator'] = 'front/pgnsuite.settings.php?section=itsmmigrator';
-    $PLUGIN_HOOKS[\GlpiPlugin\Pgnsuite\ConfigTab::HOOK]['itsmmigrator'] = 'GlpiPlugin\Itsmmigrator\SuiteConfig::section';
+    $PLUGIN_HOOKS['config_page']['itsmmigrator'] = 'front/berkahsuite.settings.php?section=itsmmigrator';
+    $PLUGIN_HOOKS[\GlpiPlugin\Berkahsuite\ConfigTab::HOOK]['itsmmigrator'] = 'GlpiPlugin\Itsmmigrator\SuiteConfig::section';
 
     // No AssetTab. The "External references" tab sits on Ticket, Problem and Change; it shows only when the item has map rows.
     Plugin::registerClass(\GlpiPlugin\Itsmmigrator\Tab\ExternalReferenceTab::class, ['addtabon' => ['Ticket', 'Problem', 'Change']]);

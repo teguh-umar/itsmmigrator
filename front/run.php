@@ -19,7 +19,7 @@ if (isset($_POST['release_stale'])) {
     Html::redirect(RunView::pageUrl());
 }
 
-Html::header(__('ITSM Migrator runs', 'itsmmigrator'), '', \GlpiPlugin\Pgnsuite\Menu::SECTOR, 'itsmmigrator', 'run');
-\GlpiPlugin\Pgnsuite\Menu::renderSubNav('itsmmigrator', 'run');
+Html::header(__('ITSM Migrator runs', 'itsmmigrator'), '', \GlpiPlugin\Berkahsuite\Menu::SECTOR, 'itsmmigrator', 'run');
+\GlpiPlugin\Berkahsuite\Menu::renderSubNav('itsmmigrator', 'run');
 RunView::render();
 Html::footer();

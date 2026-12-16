@@ -13,7 +13,7 @@ if ($result !== null) {
     Html::redirect(ReviewView::pageUrl());
 }
 
-Html::header(__('Needs review', 'itsmmigrator'), '', \GlpiPlugin\Pgnsuite\Menu::SECTOR, 'itsmmigrator', 'review');
-\GlpiPlugin\Pgnsuite\Menu::renderSubNav('itsmmigrator', 'review');
+Html::header(__('Needs review', 'itsmmigrator'), '', \GlpiPlugin\Berkahsuite\Menu::SECTOR, 'itsmmigrator', 'review');
+\GlpiPlugin\Berkahsuite\Menu::renderSubNav('itsmmigrator', 'review');
 ReviewView::render();
 Html::footer();

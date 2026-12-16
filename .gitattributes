@@ -16,3 +16,6 @@ SECURITY.md export-ignore -text
 .github/ export-ignore
 .gitleaksignore export-ignore
 .claude/ export-ignore
+# Berkah Suite shared copies (r10), byte-identical to shared/berkahsuite
+lib/berkahsuite/*.php -text
+front/berkahsuite.settings.php -text

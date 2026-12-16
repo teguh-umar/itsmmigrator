@@ -28,5 +28,5 @@ if (isset($_POST['purge'])) {
     Html::redirect(Source::getSearchURL());
 }
 
-$menus = ['central' => [\GlpiPlugin\Pgnsuite\Menu::SECTOR, 'itsmmigrator', 'source'], 'helpdesk' => []];
+$menus = ['central' => [\GlpiPlugin\Berkahsuite\Menu::SECTOR, 'itsmmigrator', 'source'], 'helpdesk' => []];
 Source::displayFullPageForItem($id, $menus, []);

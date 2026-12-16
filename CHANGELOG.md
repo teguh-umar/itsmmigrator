@@ -1,6 +1,9 @@
 # Changelog
-## Unreleased (next: 0.1.0-rc39)
+## 0.1.0-rc39
 
+- **Suite name, phase 2: shared r10 (Berkah Suite).** The shared classes are now `GlpiPlugin\Berkahsuite` in `lib/berkahsuite/` (ConfigTab r10, Menu r4, AssetTab r4, loader r2), byte-identical to the suite's `shared/berkahsuite/`; their SHA-256 pin is `install/berkahsuite.sha256` (was `install/pgnsuite.sha256`). `lib/pgnsuite/` keeps bridge classes for the old names, `lib/pgnsuite/load.php` is gone. The settings page is `front/berkahsuite.settings.php` (the wrench in Setup > Plugins opens it); `front/pgnsuite.settings.php` stays as a transition page. Menu and settings use the `berkahsuite` sector, hooks and config context; r10 still reads the old hook names and copies the settings of the `pgnsuite` context once. Stored data markers are unchanged. CHARTER.md is charter 1.2. The composer name is `berkahsuite/glpi-itsmmigrator`. CI file names and the Semgrep rule id are unchanged until the suite's CI template changes.
+- **ServiceDesk Plus client (M4, step 1):** `src/Adapter/Sdp/SdpClient.php`, GET only, for SDP on-prem API v3 (`input_data` paging, `authtoken` header, `response_status` 2000, 429/5xx retries, links only to the same host, GLPI's URL allowlist before every request, TLS always verified). Not used yet: the `sdp` adapter is still refused until the SdpAdapter exists. The source form accepts plain `http://` only for an SDP on the same machine (localhost).
+- No change to the import itself: a Freshservice import with rc39 behaves as with rc38, The runbook is now `docs/runbook-v0.1.0-rc39.md` (only the version changed). The menu sits under ICT Tools as before.
 - **Suite name: Berkah Suite for GLPI** (phase 1, text only, 2026-12-16). CHARTER.md is the canonical charter 1.1. README, AGENTS and the composer description name the suite. Identifiers (`lib/pgnsuite/`, the `Pgnsuite` namespace, the `pgnsuite` config context, hooks, `front/pgnsuite.settings.php`, CI files) are unchanged until the shared r10 release (phase 2).
 - **README: Screens section** with ten staging screenshots in `docs/screens/` (synthetic data; export-ignored, not in the zip).
 

@@ -11,16 +11,16 @@ date_default_timezone_set('Asia/Jakarta');
 define('ITSM_ROOT', dirname(__DIR__));
 
 // Suite shared files: absent dir must make byte-identity checks FAIL, never skip.
-$__shared = realpath(ITSM_ROOT . '/../../shared/pgnsuite');
-define('SHARED', $__shared !== false ? $__shared : ITSM_ROOT . '/../../shared/pgnsuite');
+$__shared = realpath(ITSM_ROOT . '/../../shared/berkahsuite');
+define('SHARED', $__shared !== false ? $__shared : ITSM_ROOT . '/../../shared/berkahsuite');
 // GitHub Actions has no suite workspace, so the canonical folder cannot exist there. Only in that case
 // are comparisons with it skipped (printed as SKIP); locally an absent folder still FAILs, and the
-// install/pgnsuite.sha256 manifest checks run everywhere (suite CI, 2026-12-06).
+// install/berkahsuite.sha256 manifest checks run everywhere (suite CI, 2026-12-06).
 define('SHARED_SKIP_CI', getenv('GITHUB_ACTIONS') === 'true' && !is_dir(SHARED));
 function shared_check(string $label, callable $ok, string $detail = ''): void
 {
     if (SHARED_SKIP_CI) {
-        echo "SKIP $label (CI: no canonical shared/pgnsuite)\n";
+        echo "SKIP $label (CI: no canonical shared/berkahsuite)\n";
         return;
     }
     check($label, (bool) $ok(), $detail);

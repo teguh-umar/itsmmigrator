@@ -8,8 +8,8 @@ authors:
     family-names: DHAMAR
 repository-code: "https://github.com/teguh-umar/itsmmigrator"
 license: GPL-3.0-or-later
-version: "0.1.0-rc37"
-date-released: "2026-12-15"
+version: "0.1.0-rc39"
+date-released: "2026-12-16"
 keywords:
   - glpi
   - glpi-plugin
