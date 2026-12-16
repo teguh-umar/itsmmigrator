@@ -35,10 +35,15 @@ final class GlpiLdapLookup implements LdapLookupInterface
     /** @var array<int,string> why the last connection to a directory failed (no host, account or DN in it) */
     private array $lastReason = [];
 
-    public function __construct(?callable $logger = null)
+    /** @var list<int> the directories chosen on the source (or on the command line), in that order; [] = every active one */
+    private array $only;
+
+    /** @param list<int> $only directory ids to search, in this order; [] = every active directory, the default one first */
+    public function __construct(?callable $logger = null, array $only = [])
     {
         $this->logger = $logger ?? static function (string $m): void {
         };
+        $this->only = array_values(array_unique(array_filter(array_map('intval', $only), static fn (int $i): bool => $i > 0)));
     }
 
     public function findAndImport(array $emails, string $login, bool $dryRun = false): ?array
@@ -222,15 +227,42 @@ final class GlpiLdapLookup implements LdapLookupInterface
         ($this->logger)(sprintf('LDAP directory %d: %s, skipped for the rest of the run', $serverId, $why));
     }
 
-    /** Active directory ids, the default one first. @return list<int> */
+    /** @var list<int>|null the directories to search, worked out once per run */
+    private ?array $servers = null;
+
+    /**
+     * The directories to search: the chosen ones in their order (an inactive or unknown one is named once in the
+     * log and left out: core imports only through an active directory), else every active one, default first.
+     *
+     * @return list<int>
+     */
     private function servers(): array
     {
         global $DB;
-        $ids = [];
-        foreach ($DB->request(['SELECT' => ['id'], 'FROM' => 'glpi_authldaps', 'WHERE' => ['is_active' => 1], 'ORDER' => ['is_default DESC', 'id ASC']]) as $r) {
-            $ids[] = (int) $r['id'];
+        if ($this->servers !== null) {
+            return $this->servers;
         }
-        return $ids;
+        $ids = [];
+        if ($this->only === []) {
+            foreach ($DB->request(['SELECT' => ['id'], 'FROM' => 'glpi_authldaps', 'WHERE' => ['is_active' => 1], 'ORDER' => ['is_default DESC', 'id ASC']]) as $r) {
+                $ids[] = (int) $r['id'];
+            }
+            return $this->servers = $ids;
+        }
+        $active = [];
+        foreach ($DB->request(['SELECT' => ['id', 'is_active'], 'FROM' => 'glpi_authldaps', 'WHERE' => ['id' => $this->only]]) as $r) {
+            $active[(int) $r['id']] = (int) $r['is_active'] === 1;
+        }
+        foreach ($this->only as $id) {
+            if (!isset($active[$id])) {
+                ($this->logger)(sprintf('LDAP directory %d: no such directory in GLPI, skipped', $id));
+            } elseif (!$active[$id]) {
+                ($this->logger)(sprintf('LDAP directory %d: not active in GLPI (Setup > Authentication > LDAP directories), skipped', $id));
+            } else {
+                $ids[] = $id;
+            }
+        }
+        return $this->servers = $ids;
     }
 
     /**

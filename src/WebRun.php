@@ -142,7 +142,7 @@ final class WebRun
             unset($fields['api_key']);
 
             $adapter = AdapterFactory::make($source->fields, $key);
-            $engine  = new Engine($adapter, new UserWriter(new GlpiLdapLookup($logger)));
+            $engine  = new Engine($adapter, new UserWriter(new GlpiLdapLookup($logger, Source::ldapDirectories($fields))));
             $ctx     = new Context($fields, Engine::decodeOptions($fields), $state['flags'], $counters, $logger);
 
             $pos    = $state['pos'];

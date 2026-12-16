@@ -63,8 +63,16 @@ class User
     public function getFromDBbyDn($dn) { return false; }
 }
 $DB = new class {
-    public array $servers = [['id' => 1], ['id' => 2]];
-    public function request(array $c) { return $this->servers; }
+    public array $servers = [['id' => 1, 'is_active' => 1], ['id' => 2, 'is_active' => 1]];
+    public function request(array $c)
+    {
+        $w = $c['WHERE'] ?? [];
+        return array_values(array_filter($this->servers, static function (array $s) use ($w): bool {
+            if (isset($w['is_active']) && (int) $s['is_active'] !== (int) $w['is_active']) { return false; }
+            if (isset($w['id']) && !in_array($s['id'], (array) $w['id'], true)) { return false; }
+            return true;
+        }));
+    }
 };
 require_once ITSM_ROOT . '/src/Matching/LdapLookupInterface.php';
 require_once ITSM_ROOT . '/src/Matching/GlpiLdapLookup.php';
@@ -155,6 +163,31 @@ check('reasonOf: connect / STARTTLS / anonymous bind',
 $reset(['connect' => false]); $log = []; $l = $mk();
 $l->findAndImport(['a@example.test'], '');
 check('a failure without a warning still says something', str_contains(implode("\n", $log), 'inactive or the connection failed'));
+
+// ---- rc42: only the chosen directories are searched, in the chosen order
+$DB->servers = [['id' => 1, 'is_active' => 1], ['id' => 2, 'is_active' => 1], ['id' => 3, 'is_active' => 1], ['id' => 4, 'is_active' => 0]];
+$reset(['connect' => false]); $log = [];
+$l = new L(function (string $m) use (&$log) { $log[] = $m; }, [2]);
+$l->findAndImport(['a@example.test'], '');
+check('only [2]: one directory tried, and it is 2', AuthLDAP::$connects === 1 && str_contains(implode("\n", $log), 'LDAP directory 2:') && !str_contains(implode("\n", $log), 'directory 3'), implode(' | ', $log));
+$reset(); $log = [];
+$l = new L(function (string $m) use (&$log) { $log[] = $m; }, [4, 9, 2]);
+$r = $l->findAndImport(['someone@example.test'], '', true);
+$all = implode("\n", $log);
+check('an inactive chosen directory is named and left out', str_contains($all, 'LDAP directory 4: not active in GLPI'));
+check('an unknown chosen directory is named and left out', str_contains($all, 'LDAP directory 9: no such directory'));
+check('the active chosen directory is searched', $r === ['users_id' => 0, 'imported' => true] && AuthLDAP::$connects === 1);
+$l->findAndImport(['other@example.test'], '', true);
+check('the inactive/unknown notes are written once per run', substr_count(implode("\n", $log), 'directory 4: not active') === 1);
+$reset(['connect' => false]); $log = [];
+$l = new L(function (string $m) use (&$log) { $log[] = $m; });
+$l->findAndImport(['a@example.test'], '');
+check('nothing chosen: every ACTIVE directory (1, 2, 3; not 4)', AuthLDAP::$connects === 3 && !str_contains(implode("\n", $log), 'directory 4'));
+$DB->servers = [['id' => 1, 'is_active' => 1], ['id' => 2, 'is_active' => 1]];
+$rc = (string) file_get_contents(ITSM_ROOT . '/src/Console/RunCommand.php');
+check('CLI: --ldap-directory overrides the source choice', str_contains($rc, "addOption('ldap-directory'") && str_contains($rc, 'new GlpiLdapLookup($log, $dirs)') && str_contains($rc, 'Source::ldapDirectories($fields)'));
+$wr = (string) file_get_contents(ITSM_ROOT . '/src/WebRun.php');
+check('web run: the source choice is passed to the lookup', str_contains($wr, 'new GlpiLdapLookup($logger, Source::ldapDirectories($fields))'));
 
 // ---- quiet() keeps the caller's own error handler intact
 $seen = 0;

@@ -1,9 +1,14 @@
 # Changelog
+## 0.1.0-rc42
+
+- **Choose the LDAP directories the people lookup searches.** A GLPI can hold several directories, and the default one may not be the one that knows the source's people (first production run: the default directory refused the bind, the right one was another). The source form has a new multiple select **LDAP directories to search for people** (ids only are posted); none selected = every active directory, the default one first, as before. The command line has `--ldap-directory=<id>` (repeatable, in that order; overrides the source). A chosen directory that is not active, or does not exist, is named once in the log and left out: GLPI imports a person only through an active directory.
+- The runbook is `docs/runbook-v0.1.0-rc42.md`.
+
 ## 0.1.0-rc41
 
 - **Directory lookup: a working LDAP directory was reported "not reachable or bind refused".** PHP 8 still calls an error handler for a warning silenced with `@`, and core's `AuthLDAP::connectToServer()` silences the ldap_* calls it expects to complain (options, TLS, partial results). The lookup counted those as failures and switched the directory off for the whole run, so every person not already in GLPI was skipped (seen on the first production dry run: 45 of 50 users). Now a silenced warning is ignored, and the connection is judged by core's result (`false` when connecting, STARTTLS or the bind really fails).
 - When a directory is switched off, the log says why (cannot connect / STARTTLS failed / bind refused / anonymous bind refused / TLS certificate or key file / an LDAP option), never the host, port, bind account or base DN.
-- The runbook is `docs/runbook-v0.1.0-rc41.md`.
+- The runbook was `docs/runbook-v0.1.0-rc41.md`.
 
 ## 0.1.0-rc40
 

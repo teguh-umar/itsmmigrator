@@ -123,7 +123,18 @@ check('sdp: its fieldset is shown, the Freshservice one hidden and disabled',
 check('labels no longer repeat the adapter name', !str_contains($fsHtml, '(adapter ') && substr_count($fsHtml, '<fieldset') === 2 && substr_count($fsHtml, '</fieldset>') === 2);
 check('the switch script toggles hidden and disabled on adapter change',
     str_contains(Source::addressScript(), "addEventListener('change'") && str_contains(Source::addressScript(), 'fs.disabled = !on') && str_contains(Source::addressScript(), 'fs.hidden = !on'));
+// rc42: the LDAP directories to search, stored in options; ids only in the form.
+$p = Source::prepare(['ldap_directories_sent' => '1', 'ldap_directories' => ['2', '0', 'x', '2']], static fn ($s) => $s, ['options' => json_encode(['import_since' => '2026-01-01'])]);
+check('ldap directories: ids kept in options, junk and duplicates dropped, other options untouched',
+    json_decode((string) $p['options'], true) === ['import_since' => '2026-01-01', 'ldap_directories' => [2]] && !array_key_exists('ldap_directories_sent', $p) && !array_key_exists('ldap_directories', $p));
+$p = Source::prepare(['ldap_directories_sent' => '1'], static fn ($s) => $s, ['options' => json_encode(['ldap_directories' => [2]])]);
+check('ldap directories: none chosen = removed (every active one)', $p['options'] === null);
+check('ldapDirectories reads the stored choice', Source::ldapDirectories(['options' => json_encode(['ldap_directories' => [2, 3]])]) === [2, 3] && Source::ldapDirectories(['options' => null]) === []);
+$lh = Source::ldapField([2], '', [1 => ['name' => 'AD One', 'active' => true], 2 => ['name' => 'AD Two', 'active' => true], 4 => ['name' => 'AD Four', 'active' => false]]);
+check('ldap field: posts ids only, the chosen one selected, an inactive one marked',
+    str_contains($lh, 'name="ldap_directories[]" multiple') && str_contains($lh, '<option value="2" selected>AD Two (2)</option>') && str_contains($lh, 'AD Four (4) - not active') && str_contains($lh, 'name="ldap_directories_sent" value="1"'));
 $form = (string) file_get_contents(ITSM_ROOT . '/src/Source.php');
+check('showForm shows the LDAP directory field', str_contains($form, 'echo self::ldapField(self::ldapDirectories($f), $dis, self::ldapChoices());'));
 check('showForm loads the switch script', str_contains($form, 'echo Html::scriptBlock(self::addressScript());'));
 check('showForm uses the WAF-safe fields', str_contains($form, 'echo self::addressFields(') && str_contains($form, 'echo self::caField(') && !str_contains($form, 'name="base_url"'));
 check('add and update go through fromForm first', substr_count($form, 'self::fromForm($input') === 2);

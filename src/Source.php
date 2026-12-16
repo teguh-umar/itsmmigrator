@@ -298,9 +298,20 @@ class Source extends CommonDBTM
         }
         // Two settings live in the options JSON and have their own form fields: the category list (one path per line)
         // and the "import tickets updated since" date. Everything else in options is kept as it is.
-        if (array_key_exists('ticket_categories_text', $input) || array_key_exists('import_since', $input) || array_key_exists('import_until', $input) || array_key_exists('import_date_basis', $input) || array_key_exists('import_approvals', $input)) {
+        if (array_key_exists('ticket_categories_text', $input) || array_key_exists('import_since', $input) || array_key_exists('import_until', $input) || array_key_exists('import_date_basis', $input) || array_key_exists('import_approvals', $input) || array_key_exists('ldap_directories_sent', $input)) {
             $options = json_decode((string) ($input['options'] ?? $stored['options'] ?? ''), true);
             $options = is_array($options) ? $options : [];
+            // The LDAP directories to search (rc42). A multiple select posts nothing when none is chosen, so the
+            // form also posts ldap_directories_sent: then "none chosen" means "every active directory".
+            if (array_key_exists('ldap_directories_sent', $input)) {
+                $ids = array_values(array_unique(array_filter(array_map('intval', (array) ($input['ldap_directories'] ?? [])), static fn (int $i): bool => $i > 0)));
+                if ($ids === []) {
+                    unset($options['ldap_directories']);
+                } else {
+                    $options['ldap_directories'] = $ids;
+                }
+                unset($input['ldap_directories_sent'], $input['ldap_directories']);
+            }
             if (array_key_exists('ticket_categories_text', $input)) {
                 $lines = array_values(array_filter(array_map('trim', preg_split('/\R/', (string) $input['ticket_categories_text']) ?: []), static fn (string $l): bool => $l !== ''));
                 if ($lines === []) {
@@ -461,6 +472,7 @@ class Source extends CommonDBTM
         echo '<input type="password" autocomplete="new-password" class="form-control" id="itsmmigrator-src-key" name="api_key" placeholder="' . htmlescape($has ? __('Stored - leave blank to keep', 'itsmmigrator') : __('Not set', 'itsmmigrator')) . '"' . $dis . '></div>';
 
         echo self::caField((string) ($f['ca_bundle_path'] ?? ''), $dis, self::caFiles(self::caDir()));
+        echo self::ldapField(self::ldapDirectories($f), $dis, self::ldapChoices());
 
         echo '<div class="mb-2"><label class="form-label">' . __s('Target entity', 'itsmmigrator') . '</label>';
         \Entity::dropdown(['name' => 'entities_id', 'value' => (int) $f['entities_id'], 'entity' => -1, 'readonly' => !$canedit, 'rand' => 'itsmsrc']);
@@ -605,6 +617,49 @@ JS;
             $h .= '<option value="current" selected>' . __s('The file set earlier (kept)', 'itsmmigrator') . '</option>';
         }
         $h .= '</select><div class="form-text">' . __s('A PEM file placed by an administrator in the plugin\'s ca folder (files/_plugins/itsmmigrator/ca) on the GLPI server.', 'itsmmigrator') . '</div></div>';
+        return $h;
+    }
+
+    /**
+     * The LDAP directories chosen on a source (options JSON), in their order; [] = every active one. Pure.
+     *
+     * @param array<string,mixed> $fields a source row
+     * @return list<int>
+     */
+    public static function ldapDirectories(array $fields): array
+    {
+        $o = json_decode((string) ($fields['options'] ?? ''), true);
+        $ids = is_array($o) && is_array($o['ldap_directories'] ?? null) ? $o['ldap_directories'] : [];
+        return array_values(array_filter(array_map('intval', $ids), static fn (int $i): bool => $i > 0));
+    }
+
+    /** @return array<int,array{name:string,active:bool}> GLPI's LDAP directories (id => name, active), for the form */
+    public static function ldapChoices(): array
+    {
+        global $DB;
+        $out = [];
+        foreach ($DB->request(['SELECT' => ['id', 'name', 'is_active'], 'FROM' => 'glpi_authldaps', 'ORDER' => ['id ASC']]) as $r) {
+            $out[(int) $r['id']] = ['name' => (string) $r['name'], 'active' => (int) $r['is_active'] === 1];
+        }
+        return $out;
+    }
+
+    /**
+     * Which LDAP directories the people lookup searches: ids only are posted (WAF-safe). None chosen = every active one.
+     *
+     * @param list<int> $chosen
+     * @param array<int,array{name:string,active:bool}> $choices
+     */
+    public static function ldapField(array $chosen, string $dis, array $choices): string
+    {
+        $h = '<div class="mb-2" style="max-width:32rem"><label class="form-label" for="itsmmigrator-src-ldap">' . __s('LDAP directories to search for people', 'itsmmigrator') . '</label>';
+        $h .= '<input type="hidden" name="ldap_directories_sent" value="1">';
+        $h .= '<select class="form-select" id="itsmmigrator-src-ldap" name="ldap_directories[]" multiple size="' . max(2, min(6, count($choices))) . '"' . $dis . '>';
+        foreach ($choices as $id => $c) {
+            $label = $c['name'] . ' (' . $id . ')' . ($c['active'] ? '' : ' - ' . __('not active', 'itsmmigrator'));
+            $h .= '<option value="' . (int) $id . '"' . (in_array((int) $id, $chosen, true) ? ' selected' : '') . '>' . htmlescape($label) . '</option>';
+        }
+        $h .= '</select><div class="form-text">' . __s('None selected = every active directory, the default one first. Only an active directory can be searched (Setup > Authentication > LDAP directories).', 'itsmmigrator') . '</div></div>';
         return $h;
     }
 

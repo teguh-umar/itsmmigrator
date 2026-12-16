@@ -1,6 +1,6 @@
 # Production checklist: itsmmigrator (ITSM Migrator)
 
-A short, ordered checklist for the first real import into a production GLPI. It adds to `docs/runbook-v0.1.0-rc41.md` (install, source form, dry runs); read that first. This page covers what was learned on a staging instance and is easy to forget on the real one.
+A short, ordered checklist for the first real import into a production GLPI. It adds to `docs/runbook-v0.1.0-rc42.md` (install, source form, dry runs); read that first. This page covers what was learned on a staging instance and is easy to forget on the real one.
 
 Replace `<glpi>`, `<webuser>`, `<id>` (source id), `<login>` (a GLPI login with rights on the target entity) and `<entity>` with your own values. Keep every file that holds real names, addresses or ticket text (CSV exports, backups, logs) **outside** the repository.
 
@@ -19,7 +19,7 @@ Replace `<glpi>`, `<webuser>`, `<id>` (source id), `<login>` (a GLPI login with 
   - `ph_p`: required. A PHP attachment (`.php`, `.phtml`, `.phar`, `.php5`...) is stored under this harmless extension, its real name stays in the document title and comment.
   - Any other extension the source uses. Without it that attachment is skipped and a private note on the ticket says why (see section E for importing it later).
 - [ ] **Maximum document size** (the GLPI setting `document_max_size`, in MB) at least as large as the biggest attachment you want. A larger file is skipped with a private note.
-- [ ] **Directory (LDAP).** People are matched by e-mail or login. An unmatched person is looked up read-only in the configured directory and is never created as a local user unless you pass `--create-missing-users`. A person who cannot be matched is kept as text in the ticket (the requester line, or a private approval note), never guessed.
+- [ ] **Directory (LDAP).** People are matched by e-mail or login. An unmatched person is looked up read-only in the configured directory (choose which ones on the source form: "LDAP directories to search for people"; none = every active one) and is never created as a local user unless you pass `--create-missing-users`. A person who cannot be matched is kept as text in the ticket (the requester line, or a private approval note), never guessed.
 - [ ] **Profiles.** Only Super-Admin gets the plugin rights at install; add other profiles under Administration > Profiles > ITSM Migrator.
 
 ## C. Assets before tickets (only if monitor tickets should link to assets)

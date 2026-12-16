@@ -50,6 +50,7 @@ class RunCommand extends AbstractCommand
         $this->addOption('fallback-user', null, InputOption::VALUE_REQUIRED, 'GLPI user id used when a source user cannot be matched');
         $this->addOption('assign-profiles', null, InputOption::VALUE_REQUIRED, 'none|requester_only|all (overrides the source option)');
         $this->addOption('no-ldap-lookup', null, InputOption::VALUE_NONE, 'Skip the LDAP lookup in user matching');
+        $this->addOption('ldap-directory', null, InputOption::VALUE_REQUIRED | InputOption::VALUE_IS_ARRAY, 'Search only this GLPI LDAP directory id (repeatable, in this order; overrides the source option)');
         $this->addOption('include-drafts', null, InputOption::VALUE_NONE, 'Knowledge base: also import draft articles (default: published articles only)');
         // Planned: --reconcile, --create-missing-assets (assets/SDP, M4+).
     }
@@ -148,7 +149,10 @@ class RunCommand extends AbstractCommand
         };
 
         try {
-            $engine = new Engine($adapter, new UserWriter(new GlpiLdapLookup($log)));
+            // --ldap-directory wins over the source's choice; neither = every active directory.
+            $dirs = (array) $input->getOption('ldap-directory');
+            $dirs = $dirs !== [] ? array_map('intval', $dirs) : Source::ldapDirectories($fields);
+            $engine = new Engine($adapter, new UserWriter(new GlpiLdapLookup($log, $dirs)));
             $res = $engine->run($fields, 'cli', $modules, $flags, $log);
         } catch (LockException $e) {
             $output->writeln('<error>' . $e->getMessage() . '</error>');
