@@ -2,7 +2,7 @@
 
 Information for people and AI coding assistants working on **ITSM Migrator** (`itsmmigrator`).
 
-**Read [CHARTER.md](CHARTER.md) first.** It holds the rules every plugin of this suite follows:
+**Read [CHARTER.md](CHARTER.md) first.** It holds the rules every plugin of Berkah Suite for GLPI follows:
 licence, versions and releases, security, behaviour behind a web application firewall, data,
 database, shared library, interface, quality, documentation and commits.
 

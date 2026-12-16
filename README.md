@@ -1,6 +1,6 @@
 # ITSM Migrator (`itsmmigrator`)
 
-A GLPI 11 plugin that brings data from an external ITSM tool into GLPI, with GLPI staying the single source of truth.
+A GLPI 11 plugin that brings data from an external ITSM tool into GLPI, with GLPI staying the single source of truth. It is part of **Berkah Suite for GLPI**.
 
 - **Freshservice (API v2):** a one-time import of the history, before Freshservice is taken down.
 - **ManageEngine ServiceDesk Plus on-premises (REST API v3):** an initial import plus a weekly delta sync. *Not built yet (M4).*

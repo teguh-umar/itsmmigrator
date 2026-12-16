@@ -1,8 +1,8 @@
-# Suite charter for GLPI plugins
+# Berkah Suite for GLPI: plugin charter
 
-Charter version: 1.0 (2026-11-22)
+Charter version: 1.1 (2026-12-16: suite named Berkah Suite for GLPI)
 
-This charter is the single reference for every plugin of this GLPI suite. Each plugin repository
+This charter is the single reference for every plugin of Berkah Suite for GLPI. Each plugin repository
 carries a byte-identical copy of this file. To change a rule, change the canonical copy and ship it
 to every plugin in its next release.
 

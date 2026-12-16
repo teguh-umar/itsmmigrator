@@ -1,4 +1,9 @@
 # Changelog
+## Unreleased (next: 0.1.0-rc39)
+
+- **Suite name: Berkah Suite for GLPI** (phase 1, text only, 2026-12-16). CHARTER.md is the canonical charter 1.1. README, AGENTS and the composer description name the suite. Identifiers (`lib/pgnsuite/`, the `Pgnsuite` namespace, the `pgnsuite` config context, hooks, `front/pgnsuite.settings.php`, CI files) are unchanged until the shared r10 release (phase 2).
+- **README: Screens section** with ten staging screenshots in `docs/screens/` (synthetic data; export-ignored, not in the zip).
+
 ## 0.1.0-rc38
 
 - **New module `kb`: the Freshservice knowledge base is imported into GLPI.** It runs in a plain run (after `categories`, before `tickets`) and alone with `--modules=kb`.

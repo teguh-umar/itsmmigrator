@@ -1,6 +1,6 @@
 {
     "name": "pgn/glpi-itsmmigrator",
-    "description": "Import and sync external ITSM data (Freshservice, ServiceDesk Plus) into GLPI 11",
+    "description": "Import and sync external ITSM data (Freshservice, ServiceDesk Plus) into GLPI 11. Part of Berkah Suite for GLPI.",
     "type": "glpi-plugin",
     "license": "GPL-3.0-or-later",
     "require": {
