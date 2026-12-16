@@ -200,7 +200,7 @@ check('quiet(): an exception is swallowed and reported as failed', L::quiet(func
 
 // ---- the writer hands the dry-run flag to the lookup
 $w = (string) file_get_contents(ITSM_ROOT . '/src/Writer/UserWriter.php');
-check('UserWriter passes the dry-run flag to the directory step', str_contains($w, 'findAndImport($emails, $login, $ctx->dryRun())'));
+check('UserWriter passes the dry-run flag to the directory step', str_contains($w, 'findAndImport($ldapEmails, $login, $ctx->dryRun())'));
 $i = (string) file_get_contents(ITSM_ROOT . '/src/Matching/LdapLookupInterface.php');
 check('the interface carries the dry-run flag', str_contains($i, 'bool $dryRun = false'));
 

@@ -1,4 +1,4 @@
-# Runbook: itsmmigrator (ITSM Migrator) 0.1.0-rc42
+# Runbook: itsmmigrator (ITSM Migrator) 0.1.0-rc43
 
 Run these steps in order. Every step says what a good result looks like. Stop at the first step that does not match and send the output back; do not skip ahead.
 
@@ -13,11 +13,11 @@ Facts used throughout:
 
 ## 0. Put the build in place
 
-Unpack `itsmmigratorv0.1.0-rc42.zip` so the folder is `<glpi>/plugins/itsmmigrator/` (the archive root is already `itsmmigrator/`), owned by the web-server user.
+Unpack `itsmmigratorv0.1.0-rc43.zip` so the folder is `<glpi>/plugins/itsmmigrator/` (the archive root is already `itsmmigrator/`), owned by the web-server user.
 
 ```bash
 cd <glpi>/plugins
-sudo unzip -o ~/itsmmigratorv0.1.0-rc42.zip
+sudo unzip -o ~/itsmmigratorv0.1.0-rc43.zip
 sudo chown -R <webuser>:<webuser> <glpi>/plugins/itsmmigrator
 ls <glpi>/plugins/itsmmigrator/setup.php
 ```
@@ -38,7 +38,7 @@ sudo -u <webuser> php bin/console plugin:list | grep -i itsmmigrator
 sudo -u <webuser> php bin/console cache:clear
 ```
 
-Good: install and activate report success; `plugin:list` shows `0.1.0-rc42` and `Enabled`. Clear the cache before opening any page of the plugin. Then log out and in again: GLPI reads profile rights and builds the menu at login, so ICT Tools > ITSM Migrator does not appear in an older session.
+Good: install and activate report success; `plugin:list` shows `0.1.0-rc43` and `Enabled`. Clear the cache before opening any page of the plugin. Then log out and in again: GLPI reads profile rights and builds the menu at login, so ICT Tools > ITSM Migrator does not appear in an older session.
 
 Check the three tables, the rights and the cron task:
 
@@ -112,7 +112,7 @@ A second full run with no change at the source must report 0 created and 0 match
 
 ## 6. The directory step (users)
 
-With directories configured in GLPI (Setup > Authentication > LDAP), unmatched people are looked up read-only and imported as LDAP users **only if they are not yet GLPI users**. An existing user, active or not, is never passed to GLPI's import call (it would re-activate them). Imported users lose any profile granted outside the target entity. Pass `--no-ldap-lookup` to skip the step. **Which directories:** the source form field "LDAP directories to search for people" (none selected = every active directory, the default one first), or `--ldap-directory=<id>` on the command line (repeatable, overrides the source). Only an active directory can be searched. A directory that cannot be reached or bound is skipped for the rest of the run, and the log says why (connect, STARTTLS, bind refused...), never the host or the bind account.
+With directories configured in GLPI (Setup > Authentication > LDAP), unmatched people are looked up read-only and imported as LDAP users **only if they are not yet GLPI users**. An existing user, active or not, is never passed to GLPI's import call (it would re-activate them). Imported users lose any profile granted outside the target entity. Pass `--no-ldap-lookup` to skip the step. **Which directories:** the source form field "LDAP directories to search for people" (none selected = every active directory, the default one first), or `--ldap-directory=<id>` on the command line (repeatable, overrides the source). Only an active directory can be searched. A directory that cannot be reached or bound is skipped for the rest of the run, and the log says why (connect, STARTTLS, bind refused...), never the host or the bind account. **People not found:** after a dry run the command line prints `users not matched, by e-mail domain: <domain> <count>, ...` (domain and count only, never a name or an address). A domain with many unmatched people usually means GLPI and the directories know those people under another e-mail domain; the plugin can then treat the two domains as one (option `email_aliases`, used for GLPI users and the directory search). It has no field in the form yet: send the domain line to the plugin maintainer.
 
 Before trusting it, test with the few people you need: a read-only bind account per directory and Test in the directory form first. **Never run a full directory synchronisation as a test.**
 

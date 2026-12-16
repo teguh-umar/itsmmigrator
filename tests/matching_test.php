@@ -5,7 +5,9 @@ require_once ITSM_ROOT . '/src/Matching/UserMatcher.php';
 require_once ITSM_ROOT . '/src/Matching/VisibleMatcher.php';
 require_once ITSM_ROOT . '/src/MapRepository.php';
 require_once ITSM_ROOT . '/src/Lock.php';
+require_once ITSM_ROOT . '/src/Counters.php';
 
+use GlpiPlugin\Itsmmigrator\Counters;
 use GlpiPlugin\Itsmmigrator\Lock;
 use GlpiPlugin\Itsmmigrator\MapRepository;
 use GlpiPlugin\Itsmmigrator\Matching\UserMatcher as U;
@@ -85,5 +87,19 @@ $v = Lock::evaluate($stale, $now, true);
 check('lock: stale run + force -> proceed and abort that run', $v['proceed'] && $v['abort_ids'] === [2]);
 $v = Lock::evaluate(array_merge($stale, $live), $now, true);
 check('lock: one live among stale rows is still live', !$v['proceed']);
+
+// ---- rc43: e-mail domains of unmatched people, and aliases reach the LDAP search
+check('domain: first e-mail, lower case', U::domainOf(['Ani@Corp.Example.CO.ID', 'x@y.org']) === 'corp.example.co.id');
+check('domain: none -> (no e-mail)', U::domainOf([]) === '(no e-mail)' && U::domainOf(['']) === '(no e-mail)' && U::domainOf(['nomail']) === '(no e-mail)');
+check('domain: not a plain domain -> (other)', U::domainOf(['a@localhost']) === '(other)' && U::domainOf(['a@bad_dom.com']) === '(other)');
+$lines = Counters::detailLines('users', ['skipped_no_match' => 5, Counters::DOMAIN_DETAIL . 'b.com' => 2, Counters::DOMAIN_DETAIL . 'a.com' => 2, Counters::DOMAIN_DETAIL . 'z.org' => 3]);
+check('detailLines: plain details on line 1', ($lines[0] ?? '') === 'users detail: skipped_no_match 5', json_encode($lines));
+check('detailLines: domains on line 2, count desc then name', ($lines[1] ?? '') === 'users not matched, by e-mail domain: z.org 3, a.com 2, b.com 2', json_encode($lines));
+check('detailLines: only domains -> one line', Counters::detailLines('users', [Counters::DOMAIN_DETAIL . 'a.com' => 1]) === ['users not matched, by e-mail domain: a.com 1']);
+check('detailLines: empty -> none', Counters::detailLines('users', []) === []);
+$uw = (string) file_get_contents(ITSM_ROOT . '/src/Writer/UserWriter.php');
+check('UserWriter: LDAP search gets the alias e-mails', str_contains($uw, 'UserMatcher::aliasEmails($emails') && str_contains($uw, 'findAndImport($ldapEmails'));
+check('UserWriter: unmatched person counts its domain', str_contains($uw, 'Counters::DOMAIN_DETAIL . UserMatcher::domainOf($emails)'));
+check('UserWriter: no name or address in the domain detail', !preg_match('/DOMAIN_DETAIL\s*\.\s*\$(emails|login|name)/', $uw));
 
 done();

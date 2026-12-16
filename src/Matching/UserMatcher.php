@@ -25,6 +25,22 @@ final class UserMatcher
     }
 
     /**
+     * The domain of a person's first e-mail, lower case, for the unmatched-domain counts (rc43). Pure.
+     * '(no e-mail)' when there is none, '(other)' for anything that is not a plain domain.
+     *
+     * @param list<string> $emails
+     */
+    public static function domainOf(array $emails): string
+    {
+        $first = (string) ($emails[0] ?? '');
+        if ($first === '' || !str_contains($first, '@')) {
+            return '(no e-mail)';
+        }
+        $d = strtolower(substr($first, strrpos($first, '@') + 1));
+        return preg_match('/^[a-z0-9](?:[a-z0-9-]*[a-z0-9])?(?:\.[a-z0-9](?:[a-z0-9-]*[a-z0-9])?)+$/', $d) === 1 ? $d : '(other)';
+    }
+
+    /**
      * The same local part on every alias domain, both directions (spec §4a email_aliases).
      * Direct addresses are not repeated here: the caller tries them first.
      *

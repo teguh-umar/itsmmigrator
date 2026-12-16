@@ -84,7 +84,9 @@ final class UserWriter
                         $this->ldapWarned = true;
                     }
                 } else {
-                    $found = $this->ldap->findAndImport($emails, $login, $ctx->dryRun());
+                    // rc43: the source's e-mail aliases (other domain -> directory domain) count in the directory too.
+                    $ldapEmails = array_values(array_unique(array_merge($emails, UserMatcher::aliasEmails($emails, (array) $ctx->option('email_aliases', [])))));
+                    $found = $this->ldap->findAndImport($ldapEmails, $login, $ctx->dryRun());
                     if ($found !== null) {
                         $ctx->counters->detail($mod, $found['users_id'] > 0 && !$found['imported'] ? 'matched_by_directory_existing_user' : ($ctx->dryRun() ? 'directory_would_import' : 'directory_imported'));
                         if ($found['imported'] && !$ctx->dryRun()) {
@@ -108,6 +110,9 @@ final class UserWriter
                 MapRepository::markSkipped($rowId, 'no GLPI user matches and creation is off');
             }
             $ctx->counters->detail($mod, 'skipped_no_match');
+            // rc43: which e-mail domains the unmatched people use (domain and count only, never a name or an address),
+            // to tell outside requesters from a domain the directory spells differently (then: email_aliases).
+            $ctx->counters->detail($mod, \GlpiPlugin\Itsmmigrator\Counters::DOMAIN_DETAIL . UserMatcher::domainOf($emails));
             $ctx->counters->add($mod, 'skipped');
             return 'skipped';
         } catch (\Throwable $e) {

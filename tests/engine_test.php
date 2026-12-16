@@ -69,7 +69,7 @@ check('never backwards', Engine::watermarkToWrite('2024-03-20 00:00:00', $pos, '
 
 $cd = new Counters(); $cd->detail('users', 'matched_by_email', 2); $cd->detail('users', 'skipped_no_match');
 check('counter details: kept apart from the main counters, never user data', $cd->details() === ['users' => ['matched_by_email' => 2, 'skipped_no_match' => 1]] && $cd->all() === []);
-check('the engine result carries the details, the CLI prints them', str_contains((string) file_get_contents(ITSM_ROOT . '/src/Engine.php'), "'details' => \$counters->details()") && str_contains((string) file_get_contents(ITSM_ROOT . '/src/Console/RunCommand.php'), 'detail: '));
+check('the engine result carries the details, the CLI prints them', str_contains((string) file_get_contents(ITSM_ROOT . '/src/Engine.php'), "'details' => \$counters->details()") && str_contains((string) file_get_contents(ITSM_ROOT . '/src/Console/RunCommand.php'), 'Counters::detailLines(') && str_contains((string) file_get_contents(ITSM_ROOT . '/src/Counters.php'), 'detail: '));
 // ---- import_since (a floor for the phase) and phases
 $S = fn (array $o, ?string $wm = null) => ['options' => json_encode($o), 'watermark' => $wm];
 check('import_since is read as a UTC date', $utc(Engine::importSince($S(['import_since' => '2026-01-01']))) === '2026-01-01 00:00:00' && Engine::importSince($S([])) === null && Engine::importSince($S(['import_since' => 'rubbish'])) === null);

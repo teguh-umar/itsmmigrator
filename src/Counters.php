@@ -67,6 +67,37 @@ final class Counters
         return $c;
     }
 
+    /** Detail key prefix for the e-mail domains of unmatched people (rc43). */
+    public const DOMAIN_DETAIL = 'no_match_domain:';
+
+    /**
+     * The detail lines of one module: the ordinary details on one line, the e-mail domains of unmatched
+     * people (rc43) on their own line, most frequent first. Pure.
+     *
+     * @param array<string,int> $row
+     * @return list<string>
+     */
+    public static function detailLines(string $module, array $row): array
+    {
+        $plain = $domains = [];
+        foreach ($row as $k => $n) {
+            if (str_starts_with((string) $k, self::DOMAIN_DETAIL)) {
+                $domains[substr((string) $k, strlen(self::DOMAIN_DETAIL))] = (int) $n;
+            } else {
+                $plain[] = "$k $n";
+            }
+        }
+        $out = [];
+        if ($plain !== []) {
+            $out[] = sprintf('%s detail: %s', $module, implode(', ', $plain));
+        }
+        if ($domains !== []) {
+            uksort($domains, static fn ($a, $b): int => [$domains[$b], (string) $a] <=> [$domains[$a], (string) $b]);
+            $out[] = sprintf('%s not matched, by e-mail domain: %s', $module, implode(', ', array_map(static fn ($d, $n): string => "$d $n", array_keys($domains), array_values($domains))));
+        }
+        return $out;
+    }
+
     public function hasFailures(): bool
     {
         foreach ($this->data as $row) {

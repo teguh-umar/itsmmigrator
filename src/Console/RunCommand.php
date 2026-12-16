@@ -169,7 +169,9 @@ class RunCommand extends AbstractCommand
         }
         $table->render();
         foreach ((array) ($res['details'] ?? []) as $module => $row) {
-            $output->writeln(sprintf('%s detail: %s', $module, implode(', ', array_map(static fn ($k, $n): string => "$k $n", array_keys($row), array_values($row)))));
+            foreach (\GlpiPlugin\Itsmmigrator\Counters::detailLines((string) $module, (array) $row) as $line) {
+                $output->writeln($line);
+            }
         }
         $output->writeln(sprintf('Run %d: %s', $res['run_id'], $res['status']));
 

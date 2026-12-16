@@ -1,8 +1,14 @@
 # Changelog
+## 0.1.0-rc43
+
+- **Unmatched people, counted by e-mail domain.** A dry run that skips people as `skipped_no_match` now also prints, on its own line, `users not matched, by e-mail domain: <domain> <count>, ...` (most frequent first; `(no e-mail)` and `(other)` for people without a usable address). Domain and count only, never a name or an address. This shows whether the missing people sit under one domain that GLPI and the LDAP directories do not use (first production dry run: 132 of 150 people not found).
+- **The `email_aliases` option now reaches the LDAP search.** Before, the alias addresses were used only against the users already in GLPI; the directory step searched only the address Freshservice gave. Now it searches the alias addresses too. The option still has no field in the source form: it is set once the domain report shows which domains to pair.
+- The runbook is `docs/runbook-v0.1.0-rc43.md`.
+
 ## 0.1.0-rc42
 
 - **Choose the LDAP directories the people lookup searches.** A GLPI can hold several directories, and the default one may not be the one that knows the source's people (first production run: the default directory refused the bind, the right one was another). The source form has a new multiple select **LDAP directories to search for people** (ids only are posted); none selected = every active directory, the default one first, as before. The command line has `--ldap-directory=<id>` (repeatable, in that order; overrides the source). A chosen directory that is not active, or does not exist, is named once in the log and left out: GLPI imports a person only through an active directory.
-- The runbook is `docs/runbook-v0.1.0-rc42.md`.
+- The runbook was `docs/runbook-v0.1.0-rc42.md`.
 
 ## 0.1.0-rc41
 
