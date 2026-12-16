@@ -5,7 +5,7 @@ A GLPI 11 plugin that brings data from an external ITSM tool into GLPI, with GLP
 - **Freshservice (API v2):** a one-time import of the history, before Freshservice is taken down.
 - **ManageEngine ServiceDesk Plus on-premises (REST API v3):** an initial import plus a weekly delta sync. *Not built yet (M4).*
 
-Status: release candidate `0.1.0-rc43`. See `CHANGELOG.md` for what each build contains and for the open items.
+Status: release candidate `0.1.0-rc44`. See `CHANGELOG.md` for what each build contains and for the open items.
 
 ## What it guarantees
 
@@ -113,7 +113,7 @@ GLPI 11 only loads plugin commands named `plugins:<key>:<name>`, so these are **
 
 Every command needs `--username=<glpi login>`.
 
-`run` options: `--source`, `--modules` (users, groups, categories, kb, tickets), `--since`, `--full`, `--dry-run`, `--limit`, `--retry-failed`, `--recreate-missing`, `--force-unlock`, `--include-drafts` (knowledge base: also draft articles), `--create-missing-users`, `--activate-created-users`, `--fallback-user`, `--assign-profiles`, `--no-ldap-lookup`, `--ldap-directory` (search only this GLPI LDAP directory id; repeatable).
+`run` options: `--source`, `--modules` (users, groups, categories, kb, tickets), `--since`, `--full`, `--dry-run`, `--limit`, `--retry-failed`, `--recreate-missing`, `--force-unlock`, `--include-drafts` (knowledge base: also draft articles), `--create-missing-users`, `--activate-created-users`, `--fallback-user`, `--assign-profiles`, `--no-ldap-lookup`, `--ldap-directory` (search only this GLPI LDAP directory id; repeatable), `--email-alias` (`old.domain:new.domain`, treat both domains as the same person's; repeatable, this run only).
 
 ## Sources
 
@@ -139,7 +139,7 @@ The offline suites need the `mbstring` extension. The staging tools create throw
 
 ## Documentation
 
-The user manual is written by Copilot (hub §0 rule 9). The step-by-step deployment is `docs/runbook-v0.1.0-rc43.md`.
+The user manual is written by Copilot (hub §0 rule 9). The step-by-step deployment is `docs/runbook-v0.1.0-rc44.md`.
 
 ## Rights
 

@@ -102,4 +102,13 @@ check('UserWriter: LDAP search gets the alias e-mails', str_contains($uw, 'UserM
 check('UserWriter: unmatched person counts its domain', str_contains($uw, 'Counters::DOMAIN_DETAIL . UserMatcher::domainOf($emails)'));
 check('UserWriter: no name or address in the domain detail', !preg_match('/DOMAIN_DETAIL\s*\.\s*\$(emails|login|name)/', $uw));
 
+// ---- rc44: --email-alias on the command line
+$r = U::parseAliasPairs(['OLD.example.co.id:new.example.com', ' corp.old.example.co.id : new.example.com ', 'old.example.co.id:new.example.com']);
+check('alias option: two pairs, lower-cased, trimmed, deduplicated', $r['errors'] === [] && $r['pairs'] === [['old.example.co.id', 'new.example.com'], ['corp.old.example.co.id', 'new.example.com']], json_encode($r));
+$r = U::parseAliasPairs(['old.example.co.id', 'a.com:b.com:c.com', 'https://x.com:y.com', 'a.com:a.com', 'localhost:b.com', 'ok.com:fine.org']);
+check('alias option: bad values are errors by position, never echoed', count($r['errors']) === 5 && str_contains($r['errors'][0], 'number 1') && !str_contains(implode(' ', $r['errors']), 'x.com') && $r['pairs'] === [['ok.com', 'fine.org']], json_encode($r));
+check('alias option: old.example.co.id person is also tried at new.example.com', U::aliasEmails(['ani@old.example.co.id'], U::parseAliasPairs(['old.example.co.id:new.example.com'])['pairs']) === ['ani@new.example.com']);
+$rc = (string) file_get_contents(ITSM_ROOT . '/src/Console/RunCommand.php');
+check('RunCommand: --email-alias exists, refuses bad values, adds to email_aliases in memory only', str_contains($rc, "addOption('email-alias'") && str_contains($rc, 'parseAliasPairs(') && str_contains($rc, "\$opts['email_aliases'] = array_merge(") && !preg_match('/email.alias[^\n]*->(update|add)\(/', $rc));
+
 done();

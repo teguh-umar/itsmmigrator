@@ -41,6 +41,30 @@ final class UserMatcher
     }
 
     /**
+     * `--email-alias=<domain>:<domain>` values as alias pairs (rc44). Pure.
+     * Each value is two plain domains, lower-cased; anything else is an error naming the value's position only.
+     *
+     * @param list<string> $raw
+     * @return array{pairs: list<array{0:string,1:string}>, errors: list<string>}
+     */
+    public static function parseAliasPairs(array $raw): array
+    {
+        $re = '/^[a-z0-9](?:[a-z0-9-]*[a-z0-9])?(?:\.[a-z0-9](?:[a-z0-9-]*[a-z0-9])?)+$/';
+        $pairs = $errors = [];
+        foreach (array_values($raw) as $i => $v) {
+            $parts = array_map(static fn (string $p): string => strtolower(trim($p)), explode(':', (string) $v));
+            if (count($parts) !== 2 || preg_match($re, $parts[0]) !== 1 || preg_match($re, $parts[1]) !== 1 || $parts[0] === $parts[1]) {
+                $errors[] = sprintf('--email-alias number %d: give two different domains as old.domain:new.domain', $i + 1);
+                continue;
+            }
+            if (!in_array([$parts[0], $parts[1]], $pairs, true)) {
+                $pairs[] = [$parts[0], $parts[1]];
+            }
+        }
+        return ['pairs' => $pairs, 'errors' => $errors];
+    }
+
+    /**
      * The same local part on every alias domain, both directions (spec §4a email_aliases).
      * Direct addresses are not repeated here: the caller tries them first.
      *

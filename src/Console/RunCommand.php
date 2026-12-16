@@ -50,7 +50,8 @@ class RunCommand extends AbstractCommand
         $this->addOption('fallback-user', null, InputOption::VALUE_REQUIRED, 'GLPI user id used when a source user cannot be matched');
         $this->addOption('assign-profiles', null, InputOption::VALUE_REQUIRED, 'none|requester_only|all (overrides the source option)');
         $this->addOption('no-ldap-lookup', null, InputOption::VALUE_NONE, 'Skip the LDAP lookup in user matching');
-        $this->addOption('ldap-directory', null, InputOption::VALUE_REQUIRED | InputOption::VALUE_IS_ARRAY, 'Search only this GLPI LDAP directory id (repeatable, in this order; overrides the source option)');
+        $this->addOption('email-alias', null, InputOption::VALUE_REQUIRED | InputOption::VALUE_IS_ARRAY, 'Treat two e-mail domains as one person\'s, as old.domain:new.domain (repeatable; this run only, added to the source\'s email_aliases)');
+        $this->addOption('ldap-directory',null, InputOption::VALUE_REQUIRED | InputOption::VALUE_IS_ARRAY, 'Search only this GLPI LDAP directory id (repeatable, in this order; overrides the source option)');
         $this->addOption('include-drafts', null, InputOption::VALUE_NONE, 'Knowledge base: also import draft articles (default: published articles only)');
         // Planned: --reconcile, --create-missing-assets (assets/SDP, M4+).
     }
@@ -143,6 +144,21 @@ class RunCommand extends AbstractCommand
         $fields = $src->fields;
         // The key never travels in the context: only the adapter holds it.
         unset($fields['api_key']);
+
+        // --email-alias (rc44): this run only, added to the source's email_aliases in memory, never stored.
+        $alias = \GlpiPlugin\Itsmmigrator\Matching\UserMatcher::parseAliasPairs((array) $input->getOption('email-alias'));
+        if ($alias['errors'] !== []) {
+            foreach ($alias['errors'] as $e) {
+                $output->writeln('<error>' . $e . '</error>');
+            }
+            return self::FAILURE;
+        }
+        if ($alias['pairs'] !== []) {
+            $opts = Engine::decodeOptions($fields);
+            $opts['email_aliases'] = array_merge(array_values((array) ($opts['email_aliases'] ?? [])), $alias['pairs']);
+            $fields['options'] = json_encode($opts);
+            $output->writeln('E-mail alias domains for this run: ' . implode(', ', array_map(static fn (array $p): string => $p[0] . ' = ' . $p[1], $alias['pairs'])));
+        }
 
         $log = static function (string $m) use ($output): void {
             $output->writeln(sprintf('[%s] %s', date('H:i:s'), $m));

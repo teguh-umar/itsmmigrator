@@ -1,9 +1,14 @@
 # Changelog
+## 0.1.0-rc44
+
+- **`--email-alias=old.domain:new.domain` on the command line** (repeatable). For this run, a person whose address is on one domain is also looked for on the other, the part before the @ unchanged, both in GLPI and in the LDAP directories. Added to the source's `email_aliases`, in memory only: nothing is stored. Two plain, different domains per value, or the run stops before it starts (the error names the value's position, not its text). The log names the pairs used. First use: the old company domains moved to the group domain. No form field yet (a domain list in a form needs a WAF review first).
+- The runbook is `docs/runbook-v0.1.0-rc44.md`.
+
 ## 0.1.0-rc43
 
 - **Unmatched people, counted by e-mail domain.** A dry run that skips people as `skipped_no_match` now also prints, on its own line, `users not matched, by e-mail domain: <domain> <count>, ...` (most frequent first; `(no e-mail)` and `(other)` for people without a usable address). Domain and count only, never a name or an address. This shows whether the missing people sit under one domain that GLPI and the LDAP directories do not use (first production dry run: 132 of 150 people not found).
 - **The `email_aliases` option now reaches the LDAP search.** Before, the alias addresses were used only against the users already in GLPI; the directory step searched only the address Freshservice gave. Now it searches the alias addresses too. The option still has no field in the source form: it is set once the domain report shows which domains to pair.
-- The runbook is `docs/runbook-v0.1.0-rc43.md`.
+- The runbook was `docs/runbook-v0.1.0-rc43.md`.
 
 ## 0.1.0-rc42
 
