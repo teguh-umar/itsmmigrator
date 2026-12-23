@@ -4,7 +4,7 @@ require __DIR__ . '/bootstrap.php';
 
 // Claimed values (hub §2): menu 85, ICT Tools tab 85, no AssetTab.
 $setup = file_get_contents(ITSM_ROOT . '/setup.php');
-check('version is an rc', preg_match("/'PLUGIN_ITSMMIGRATOR_VERSION', '\\d+\\.\\d+\\.\\d+-rc\\d+'/", $setup) === 1);
+check('version is a release or an rc', preg_match("/'PLUGIN_ITSMMIGRATOR_VERSION', '\\d+\\.\\d+\\.\\d+(-rc\\d+)?'/", $setup) === 1);
 check('GLPI range 11.0.0 - 11.0.99', str_contains($setup, "'11.0.0'") && str_contains($setup, "'11.0.99'"));
 check('csrf_compliant is declared', str_contains($setup, "['csrf_compliant']['itsmmigrator'] = true"));
 check('api_key is a secured field', str_contains($setup, "glpi_plugin_itsmmigrator_sources.api_key"));
@@ -73,12 +73,12 @@ $run = file_get_contents(ITSM_ROOT . '/src/Console/RunCommand.php');
 check('RunCommand has no API key option', !preg_match("/addOption\\('(api-key|api_key|key|token)'/", $run));
 
 // The docs name the commands GLPI actually loads, never the spec's bare names, and never an API key option.
-foreach (['README.md', 'docs/runbook-v0.1.0-rc44.md'] as $doc) {
+foreach (['README.md', 'docs/runbook-v0.1.0.md'] as $doc) {
     $d = (string) file_get_contents(ITSM_ROOT . '/' . $doc);
     check("$doc uses plugins:itsmmigrator:* command names", str_contains($d, 'plugins:itsmmigrator:run') && str_contains($d, 'plugins:itsmmigrator:verify'));
     check("$doc never shows a bare itsmmigrator:<command>", preg_match('/(?<!plugins:)\bitsmmigrator:(run|verify|purge)\b/', $d) === 0);
 }
-$rb = (string) file_get_contents(ITSM_ROOT . '/docs/runbook-v0.1.0-rc44.md');
+$rb = (string) file_get_contents(ITSM_ROOT . '/docs/runbook-v0.1.0.md');
 check('runbook version matches setup.php', preg_match("/'PLUGIN_ITSMMIGRATOR_VERSION', '([^']+)'/", $setup, $m) === 1 && str_contains($rb, $m[1]));
 check('runbook says the key is never typed on a command line', str_contains($rb, 'Never put the Freshservice API key'));
 $ver = (string) file_get_contents(ITSM_ROOT . '/src/Verifier.php');

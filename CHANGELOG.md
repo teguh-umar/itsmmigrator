@@ -1,4 +1,8 @@
 # Changelog
+## 0.1.0 (2026-12-23)
+
+Final release: identical to 0.1.0-rc44 except the version number (setup.php, CITATION.cff, README status, the runbook renamed to `docs/runbook-v0.1.0.md`). rc44 passed on staging (GLPI 11.0.13).
+
 ## 0.1.0-rc44
 
 - **`--email-alias=old.domain:new.domain` on the command line** (repeatable). For this run, a person whose address is on one domain is also looked for on the other, the part before the @ unchanged, both in GLPI and in the LDAP directories. Added to the source's `email_aliases`, in memory only: nothing is stored. Two plain, different domains per value, or the run stops before it starts (the error names the value's position, not its text). The log names the pairs used. First use: the old company domains moved to the group domain. No form field yet (a domain list in a form needs a WAF review first).
